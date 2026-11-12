@@ -1,0 +1,35 @@
+[project]
+name = "beancount-paperless"
+version = "0.1.0"
+description = "Cite documents kept in Paperless-ngx from a Beancount ledger, by document ID, and open them from Fava"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-2.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Tyler Vigario", email = "admin@tylervigario.com" }]
+keywords = ["beancount", "fava", "paperless", "paperless-ngx", "accounting", "documents"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Plugins",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business :: Financial :: Accounting",
+]
+dependencies = ["beancount>=3"]
+
+[project.scripts]
+beancount-paperless = "beancount_paperless.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "fava>=1.28"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"

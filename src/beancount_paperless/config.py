@@ -1,0 +1,108 @@
+"""The plugin's configuration: the string on its `plugin` line.
+
+    plugin "beancount_paperless" "{'url': 'https://paperless.example.com',
+                                   'cache': '.paperless'}"
+
+It is a Python dict literal, as Beancount plugins' configurations usually are.
+The same line configures the command line tool, which reads it from the
+ledger, so there is one place to set anything.
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+PLUGIN = "beancount_paperless"
+KEYS = {"url", "cache", "originals", "lock", "token_file", "version"}
+
+
+class ConfigError(ValueError):
+    """The plugin line's configuration cannot be used."""
+
+
+@dataclass(frozen=True)
+class Config:
+    """What the plugin line says.
+
+    url         Paperless's address. Each citation links to its document there.
+    cache       Where `sync` keeps copies of the cited documents. With it, Fava
+                shows them itself and an ID Paperless does not hold is an error.
+    originals   Paperless's own originals folder, when it is on this machine:
+                `sync` links to the files there instead of copying them.
+    lock        The file `lock` writes and `check` proves: each cited
+                document's checksum as it was when it was cited.
+    token_file  A file holding a Paperless API token, for the command line
+                tool. BEANCOUNT_PAPERLESS_TOKEN overrides it.
+    version     "original", the file as it was given to Paperless, or
+                "archive", Paperless's searchable PDF of it.
+    """
+
+    url: str | None = None
+    cache: Path | None = None
+    originals: Path | None = None
+    lock: Path | None = None
+    token_file: Path | None = None
+    version: str = "original"
+
+
+def _path(value: object, key: str, base: Path) -> Path:
+    if not isinstance(value, str) or not value:
+        raise ConfigError(f"'{key}' must be a path")
+    path = Path(os.path.expanduser(value))
+    return path if path.is_absolute() else base / path
+
+
+def parse(text: str | None, base: Path) -> Config:
+    """The configuration a plugin line's string gives, with relative paths
+    taken from base, the folder of the ledger that carries the line."""
+    if not text:
+        raise ConfigError(
+            "beancount_paperless needs a configuration: at least a 'url' or "
+            "a 'cache', as plugin \"beancount_paperless\" \"{'url': '...'}\"")
+    try:
+        raw = ast.literal_eval(text)
+    except (ValueError, SyntaxError) as exc:
+        raise ConfigError(f"the configuration is not a Python dict: {exc}") from None
+    if not isinstance(raw, dict):
+        raise ConfigError("the configuration must be a dict")
+    unknown = sorted(set(raw) - KEYS)
+    if unknown:
+        raise ConfigError(f"unknown configuration keys: {', '.join(map(str, unknown))}")
+
+    url = raw.get("url")
+    if url is not None:
+        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            raise ConfigError("'url' must be an http:// or https:// address")
+        url = url.rstrip("/")
+    version = raw.get("version", "original")
+    if version not in ("original", "archive"):
+        raise ConfigError("'version' must be 'original' or 'archive'")
+    config = Config(
+        url=url,
+        cache=_path(raw["cache"], "cache", base) if "cache" in raw else None,
+        originals=_path(raw["originals"], "originals", base) if "originals" in raw else None,
+        lock=_path(raw["lock"], "lock", base) if "lock" in raw else None,
+        token_file=_path(raw["token_file"], "token_file", base) if "token_file" in raw else None,
+        version=version,
+    )
+    if config.url is None and config.cache is None:
+        raise ConfigError("the configuration needs a 'url' or a 'cache'")
+    return config
+
+
+def from_options(options_map: dict) -> Config:
+    """The configuration a loaded ledger's own plugin line gives."""
+    lines = [c for name, c in options_map.get("plugin", []) if name == PLUGIN]
+    if not lines:
+        raise ConfigError(f"the ledger does not load plugin \"{PLUGIN}\"")
+    return parse(lines[0], base_of(options_map))
+
+
+def base_of(options_map: dict) -> Path:
+    """The folder of the ledger file, which relative paths are taken from."""
+    filename = options_map.get("filename") or ""
+    path = Path(filename)
+    return path.parent if path.is_file() else Path.cwd()
