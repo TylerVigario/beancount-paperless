@@ -1,4 +1,12 @@
-"""A fake Paperless and invented ledgers. Nothing here is anyone's real data."""
+"""A fake Paperless and invented ledgers. Nothing here is anyone's real data.
+
+The fake follows Paperless 3.4 where the tool depends on it: a document has
+versions, newest first, each its own ID with the root's ID the oldest; a
+version's own ID answers on /metadata/, /download/ and /root/ but not on the
+document's own page; a document the token may not see is a 404 on its page
+and a 403 elsewhere. With `v2 = True` it is Paperless 2 instead: no versions,
+and MD5 checksums.
+"""
 
 from __future__ import annotations
 
@@ -15,32 +23,45 @@ TOKEN = "test-token"
 
 
 class FakePaperless:
-    """Serves the few endpoints the tool uses, from documents held in memory."""
-
     def __init__(self):
         self.documents: dict[int, dict] = {}
+        self.forbidden: set[int] = set()
         self.requests: list[str] = []
-        self.algorithm = hashlib.sha256
+        self.headers: list[dict] = []
+        self.v2 = False
+        self.redirect: str | None = None
 
     def add(self, doc: int, body: bytes, title: str = "Receipt",
             created: str = "2026-03-07", filename: str = "receipt.pdf",
             archive: bytes | None = None) -> None:
-        self.documents[doc] = {"title": title, "created": created,
-                               "filename": filename, "original": body,
-                               "archive": archive, "checksum": None}
+        self.documents[doc] = {"title": title, "created": created, "versions": [
+            {"id": doc, "original": body, "archive": archive, "filename": filename,
+             "checksum": None, "media": True}]}
 
-    def checksum(self, doc: int) -> str:
-        d = self.documents[doc]
-        return d["checksum"] or self.algorithm(d["original"]).hexdigest()
+    def add_version(self, doc: int, vid: int, body: bytes) -> None:
+        self.documents[doc]["versions"].insert(0, {
+            "id": vid, "original": body, "archive": None, "checksum": None,
+            "filename": self.documents[doc]["versions"][0]["filename"], "media": True})
 
-    def metadata(self, doc: int) -> dict:
-        d = self.documents[doc]
-        archive = d["archive"]
-        return {"original_checksum": self.checksum(doc),
-                "original_filename": d["filename"],
-                "media_filename": f"{doc:07d}{Path(d['filename']).suffix}",
+    def checksum(self, body: bytes) -> str:
+        return (hashlib.md5 if self.v2 else hashlib.sha256)(body).hexdigest()
+
+    def version(self, vid: int) -> tuple[int, dict] | None:
+        for doc, d in self.documents.items():
+            for v in d["versions"]:
+                if v["id"] == vid:
+                    return doc, v
+        return None
+
+    def metadata(self, v: dict) -> dict:
+        archive = v["archive"]
+        return {"original_checksum": v["checksum"] or self.checksum(v["original"]),
+                "original_filename": v["filename"],
+                "original_mime_type": "application/pdf",
+                "media_filename": f"{v['id']:07d}{Path(v['filename']).suffix}"
+                if v["media"] else None,
                 "has_archive_version": archive is not None,
-                "archive_checksum": self.algorithm(archive).hexdigest() if archive else None}
+                "archive_checksum": self.checksum(archive) if archive else None}
 
 
 def _handler(fake: FakePaperless):
@@ -48,47 +69,79 @@ def _handler(fake: FakePaperless):
         def log_message(self, *args):
             pass
 
-        def _send(self, code: int, body: bytes, kind: str = "application/json"):
+        def _send(self, code: int, body: bytes = b"{}", kind: str = "application/json"):
             self.send_response(code)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
+        def _json(self, value) -> None:
+            self._send(200, json.dumps(value).encode())
+
         def do_GET(self):
             fake.requests.append(self.path)
+            fake.headers.append(dict(self.headers))
+            if fake.redirect:
+                self.send_response(302)
+                self.send_header("Location", fake.redirect + self.path)
+                self.end_headers()
+                return
             if self.headers.get("Authorization") != f"Token {TOKEN}":
                 return self._send(401, b'{"detail": "Invalid token."}')
             url = urlparse(self.path)
+            query = parse_qs(url.query)
             parts = [p for p in url.path.split("/") if p]
+            if parts == ["api", "documents"]:
+                return self._json({"count": len(fake.documents), "results": []})
             if len(parts) < 3 or parts[:2] != ["api", "documents"] or not parts[2].isdigit():
-                return self._send(404, b"{}")
-            doc = int(parts[2])
-            if doc not in fake.documents:
-                return self._send(404, b'{"detail": "No Document matches the given query."}')
+                return self._send(404)
+            pk, rest = int(parts[2]), parts[3:]
+            found = fake.version(pk)
+            if found is None:
+                return self._send(404)
+            doc, v = found
             d = fake.documents[doc]
-            rest = parts[3:]
             if not rest:
+                if pk != doc or doc in fake.forbidden:  # roots only, and only visible ones
+                    return self._send(404)
                 body = {"id": doc, "title": d["title"], "created": d["created"]}
-                return self._send(200, json.dumps(body).encode())
+                if not fake.v2:
+                    body["versions"] = [{"id": x["id"], "checksum": fake.metadata(x)["original_checksum"],
+                                         "is_root": x["id"] == doc} for x in d["versions"]]
+                return self._json(body)
+            if doc in fake.forbidden:
+                return self._send(403, b"Insufficient permissions")
+            if pk == doc and query.get("version"):
+                found = fake.version(int(query["version"][0]))
+                if found is None or found[0] != doc:
+                    return self._send(404)
+                v = found[1]
+            elif pk == doc:
+                v = d["versions"][0]
             if rest == ["metadata"]:
-                return self._send(200, json.dumps(fake.metadata(doc)).encode())
+                return self._json(fake.metadata(v))
+            if rest == ["root"]:
+                return self._json({"root_id": doc})
             if rest == ["download"]:
-                original = parse_qs(url.query).get("original") == ["true"]
-                body = d["original"] if original or d["archive"] is None else d["archive"]
+                original = query.get("original") == ["true"]
+                body = v["original"] if original or v["archive"] is None else v["archive"]
                 return self._send(200, body, "application/octet-stream")
-            return self._send(404, b"{}")
+            return self._send(404)
 
     return Handler
+
+
+def serve(handler) -> tuple[ThreadingHTTPServer, str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
 
 
 @pytest.fixture
 def paperless():
     fake = FakePaperless()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(fake))
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    fake.url = f"http://127.0.0.1:{server.server_address[1]}"
+    server, fake.url = serve(_handler(fake))
     yield fake
     server.shutdown()
     server.server_close()
@@ -113,10 +166,11 @@ option "operating_currency" "USD"
 def write_ledger(tmp_path):
     """Write an invented ledger with the plugin line config, return its path."""
 
-    def write(body: str, config: dict | None) -> Path:
-        line = "" if config is None else f'plugin "beancount_paperless" "{config!r}"\n'
+    def write(body: str, config: dict | None, *after: str) -> Path:
+        lines = "" if config is None else f'plugin "beancount_paperless" "{config!r}"\n'
+        lines += "".join(f'plugin "{name}"\n' for name in after)
         path = tmp_path / "books.beancount"
-        path.write_text(line + HEADER + body, encoding="utf-8")
+        path.write_text(lines + HEADER + body, encoding="utf-8")
         return path
 
     return write

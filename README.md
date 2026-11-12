@@ -16,11 +16,17 @@ plugin "beancount_paperless" "{'url': 'https://paperless.example.com'}"
 A citation is the document's Paperless ID, never a path: Paperless renames
 and re-files a document whenever its fields change, and an ID does not move.
 
+Beancount 3, Python 3.10 or later. Written against Paperless-ngx 3; the
+checksums and API of Paperless-ngx 2 are handled too.
+
 ## Install
 
 ```sh
 pip install beancount-paperless
 ```
+
+The `plugin` line must be in the top-level ledger file: Beancount ignores
+plugin lines in included files.
 
 ## Citing
 
@@ -28,8 +34,9 @@ pip install beancount-paperless
   to that posting alone.
 - More than one: `paperless-2: 43`, `paperless-3: 44`, … — the way Fava reads
   `document-2:`.
-- An ID is a bare whole number. `paperless: "42"`, `paperless: 4.5` and
-  `paperless: TRUE` are errors on their entry.
+- An ID is a bare whole number. `paperless: "42"`, `paperless: 42.0` and
+  `paperless: TRUE` are errors on their entry, and so is a key that looks
+  meant as a citation and is not, such as `paperless2:`.
 
 A document no entry can carry — a statement with no balance assertion, a bill
 for nothing, a receipt for a purchase the ledger never recorded — can be
@@ -39,7 +46,8 @@ registered instead, with why, so every document is either cited or explained:
 2026-03-13 custom "paperless-uncited" 43 Liabilities:Card "statement; no assertion this cycle"
 ```
 
-The account is optional. A document both cited and registered is an error.
+The account is optional, but must be one the ledger opens. A document both
+cited and registered is an error.
 
 ## Link mode — the default
 
@@ -54,14 +62,16 @@ Paperless, which Fava shows as a link:
 Nothing is copied and nothing is fetched while the ledger loads, so the
 ledger loads the same with Paperless switched off. Opening a link goes through
 Paperless's own login, so its users and permissions still decide who sees what.
+If Paperless is served under a subpath, include it in `url`.
 
 ## Copy mode — documents inside Fava
 
-Add a `cache`, and fill it:
+Add a `cache`, a folder of its own, and fill it:
 
 ```beancount
 plugin "beancount_paperless" "{'url': 'https://paperless.example.com',
                                'cache': '.paperless'}"
+plugin "fava.plugins.link_documents"
 ```
 
 ```sh
@@ -71,32 +81,38 @@ beancount-paperless sync books.beancount
 
 `sync` copies each document the ledger cites — only those, not the whole
 library — through Paperless's API, checks each against the checksum Paperless
-recorded for it, and removes any the ledger no longer cites. The plugin then
-makes each citation a Document entry Fava serves itself, under the account it
-belongs to, and adds `document-paperless: "42.pdf"` to the citing entry. With
-the cache in place, an ID it does not hold is an error: the ID is wrong, or
-`sync` has not run since it was cited. A cache with no index judges nothing.
+recorded for it, and removes any the ledger no longer cites. It refuses a
+folder that holds anything but its own cache, and removes only files it put
+there. When the cache changes it touches the ledger file, so Beancount's own
+cache and a running Fava both load again.
 
-Load Fava's `link_documents` after it to link each entry and its document both
-ways:
+The plugin then makes each citation a Document entry that Fava serves itself,
+under the account it belongs to and carrying `paperless-id`, `paperless-title`
+and `paperless-url`, and adds `document-paperless-42: "42.pdf"` to the citing
+entry or posting, which Fava shows as a link. `link_documents`, loaded after
+it, links each entry and its document both ways and tags the document
+`#linked` — which Fava's journal hides by default. Citations on postings open
+from Fava 1.31 on.
 
-```beancount
-plugin "beancount_paperless" "{'url': '...', 'cache': '.paperless'}"
-plugin "fava.plugins.link_documents"
-```
+With the cache in place, a citation it cannot serve is an error that `sync`
+mends: an ID the cache does not hold, because it is wrong or was cited since
+the last `sync`, or a file gone from the cache. A cache with no index judges
+nothing, so the ledger loads clean where Paperless cannot be reached.
 
 **Which account a document is shown under.** A citation on a posting: that
 posting's account. On a balance assertion: its account. On a transaction: the
-account a balance assertion elsewhere cites the same document for — it is that
-account's statement — or else the first income or expense the entry records,
-or else its first posting. Cite on the posting to choose.
+account a balance assertion elsewhere cites the same document for — it is
+that account's statement — or else the first income or expense the entry
+records, or else its first posting. Cite on the posting to choose. A document
+is dated as Paperless dates it, but never before its account opens.
 
 **On the same machine as Paperless**, `'originals': '/path/to/media/documents/originals'`
 makes `sync` link to Paperless's own files instead of copying them, after
-checking them against Paperless's checksums.
+checking them against Paperless's checksums. Paperless renames a file when its
+fields change; until the next `sync`, that citation is an error.
 
 `'version': 'archive'` takes Paperless's searchable PDF instead of the
-original as it was given.
+original as it was given, where Paperless made one.
 
 ## Proving what is cited
 
@@ -105,12 +121,24 @@ beancount-paperless lock  books.beancount        # with 'lock': 'paperless.lock'
 beancount-paperless check books.beancount
 ```
 
-Paperless can put a new file behind an existing ID. `lock` records each cited
-document's checksum in the `lock` file, committed beside the ledger; `check`
-proves every cited document still exists and still holds the file it was cited
-for, and exits non-zero naming any that does not. After looking at a change,
-`lock --accept 42` records the new checksum. Without a lock, `check` proves
-existence only.
+Paperless can add a version to a document — rotating a page does — or put a
+new file behind an ID. `lock` records, in the `lock` file committed beside the
+ledger, the version each document was cited at and its file's checksum.
+`check` proves every cited document still exists, and with a lock, that it
+still holds that version and that file, saying which of these it is when not:
+a newer version was added, the version cited was deleted, or the file is
+different. After looking, `lock --accept 42` records it again. Without a
+lock, `check` proves existence only.
+
+A lock made before Paperless 3, which recomputed every checksum as SHA-256,
+still holds: where the algorithms differ, `check` fetches the file and hashes
+it the old way.
+
+Each command refuses a ledger that does not load cleanly enough to say what it
+cites, proves the address and the token with one request before anything else,
+and says why a document is unavailable: no such document, one the token may
+not see, or an ID now merged into another document as one of its versions.
+Each exits 1 if any document failed, naming it, and 2 if it could not run.
 
 ## Configuration
 
@@ -124,7 +152,8 @@ existence only.
 | `token_file` | A file holding a Paperless API token. `BEANCOUNT_PAPERLESS_TOKEN` overrides it. |
 
 Relative paths are taken from the ledger's folder. The token is never read
-from the ledger, never printed, and never written anywhere.
+from the ledger, never sent on a redirect to another host, never printed, and
+never written anywhere. Nothing here writes to Paperless.
 
 ## Security
 

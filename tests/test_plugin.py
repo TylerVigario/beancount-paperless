@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from pathlib import Path
 
+import pytest
 from beancount import loader
-from beancount.core import data
+from beancount.core import compare, data
 
 URL = "https://paperless.example.com"
 
@@ -26,13 +28,17 @@ def messages(errors):
     return [e.message for e in errors]
 
 
+def line_of(path: Path, text: str) -> int:
+    return next(n for n, line in enumerate(path.read_text().splitlines(), 1) if text in line)
+
+
 def make_cache(directory, documents):
     """A cache as sync would leave it: {id: (file name, bytes, created)}."""
     directory.mkdir(parents=True, exist_ok=True)
     index = {}
     for doc, (name, body, created) in documents.items():
         (directory / name).write_bytes(body)
-        index[str(doc)] = {"title": "Receipt", "created": created, "file": name,
+        index[str(doc)] = {"title": f"Receipt {doc}", "created": created, "file": name,
                            "checksum": "0" * 64}
     (directory / "index.json").write_text(json.dumps({"documents": index}))
 
@@ -42,6 +48,12 @@ def by_narration(entries, narration):
                 if isinstance(e, data.Transaction) and e.narration == narration)
 
 
+def documents(entries):
+    return {Path(d.filename).name: d for d in entries if isinstance(d, data.Document)}
+
+
+# Configuration
+
 def test_no_configuration_is_an_error(write_ledger):
     path = write_ledger(RECEIPT, None)
     path.write_text('plugin "beancount_paperless"\n' + path.read_text())
@@ -49,20 +61,30 @@ def test_no_configuration_is_an_error(write_ledger):
     assert any("needs a configuration" in m for m in messages(errors))
 
 
-def test_unknown_key_and_bad_url_are_errors(write_ledger):
-    _, errors, _ = load(write_ledger(RECEIPT, {"url": URL, "cahce": "x"}))
-    assert any("unknown configuration keys: cahce" in m for m in messages(errors))
-    _, errors, _ = load(write_ledger(RECEIPT, {"url": "paperless.local"}))
-    assert any("'url' must be" in m for m in messages(errors))
+@pytest.mark.parametrize("config, expected", [
+    ({"url": URL, "cahce": "x"}, "unknown configuration keys: cahce"),
+    ({"url": "paperless.local"}, "'url' must be"),
+    ({"url": "http://"}, "'url' must be"),
+    ({"url": "http://host:notaport"}, "'url' must be"),
+    ({"url": URL + "/?x=1"}, "'url' must be"),
+    ({"url": URL, "version": "newest"}, "'version' must be"),
+])
+def test_bad_configuration_is_an_error(write_ledger, config, expected):
+    _, errors, _ = load(write_ledger(RECEIPT, config))
+    assert any(expected in m for m in messages(errors)), messages(errors)
 
 
-def test_link_mode_adds_a_link_and_nothing_else(write_ledger):
-    entries, errors, _ = load(write_ledger(RECEIPT, {"url": URL + "/"}))
+# Link mode
+
+def test_link_mode_adds_links_and_nothing_else(write_ledger):
+    entries, errors, _ = load(write_ledger(RECEIPT, {"url": URL + "/paperless/"}))
+    plain, _, _ = load(write_ledger(RECEIPT, None))
     assert errors == []
+    same, missing, extra = compare.compare_entries(plain, entries)  # ignores metadata
+    assert same and not missing and not extra
     txn = by_narration(entries, "Cable and connectors")
-    assert txn.meta["paperless-url"] == f"{URL}/documents/42"
-    assert "document-paperless" not in txn.meta
-    assert not [e for e in entries if isinstance(e, data.Document)]
+    assert txn.meta["paperless-url"] == f"{URL}/paperless/documents/42"
+    assert not [k for k in txn.meta if k.startswith("document")]
 
 
 def test_postings_and_numbered_keys(write_ledger):
@@ -83,21 +105,32 @@ def test_postings_and_numbered_keys(write_ledger):
     assert "paperless-url" not in (txn.postings[1].meta or {})
 
 
-def test_malformed_ids_are_errors_not_crashes(write_ledger):
+def test_wrong_citations_are_errors_on_their_own_lines(write_ledger):
     body = """
 2026-03-08 * "Store" "Bad"
   paperless: "42"
   paperless-2: TRUE
   paperless-3: 4.5
+  paperless-4: 42.0
+  paperless2: 43
   Expenses:Materials        10.00 USD
   Liabilities:Card
 """
-    _, errors, _ = load(write_ledger(body, {"url": URL}))
-    found = messages(errors)
-    assert any('paperless: "42" is not a Paperless document ID' in m for m in found)
-    assert any("paperless-2: True is not" in m for m in found)
-    assert any("paperless-3: 4.5 is not" in m for m in found)
+    path = write_ledger(body, {"url": URL})
+    _, errors, _ = load(path)
+    found = {e.message: e.source["lineno"] for e in errors}
+    header = line_of(path, '"Store" "Bad"')
+    assert found == {
+        'paperless: "42" is not a Paperless document ID, which is a bare whole number': header,
+        "paperless-2: True is not a Paperless document ID, which is a bare whole number": header,
+        "paperless-3: 4.5 is not a Paperless document ID, which is a bare whole number": header,
+        "paperless-4: 42.0 is not a Paperless document ID, which is a bare whole number": header,
+        "paperless2: is not a citation key; cite as paperless:, then paperless-2:, "
+        "paperless-3: and on": header,
+    }
 
+
+# Copy mode
 
 def test_an_existing_document_key_is_kept(write_ledger, tmp_path):
     make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-03-07")})
@@ -105,7 +138,7 @@ def test_an_existing_document_key_is_kept(write_ledger, tmp_path):
     entries, _, _ = load(write_ledger(body, {"cache": "cache"}))
     txn = by_narration(entries, "Cable and connectors")
     assert txn.meta["document"] == "scan.pdf"
-    assert txn.meta["document-paperless"] == "42.pdf"
+    assert txn.meta["document-paperless-42"] == "42.pdf"
 
 
 def test_cache_mode_makes_documents_under_the_right_accounts(write_ledger, tmp_path):
@@ -124,16 +157,21 @@ def test_cache_mode_makes_documents_under_the_right_accounts(write_ledger, tmp_p
     paperless: 44
   Liabilities:Card
 """
-    entries, errors, _ = load(write_ledger(body, {"cache": "cache"}))
+    path = write_ledger(body, {"cache": "cache", "url": URL})
+    entries, errors, _ = load(path)
     assert errors == []
-    docs = {d.filename.rsplit("/", 1)[1]: d for d in entries if isinstance(d, data.Document)}
+    docs = documents(entries)
     assert docs["42.pdf"].account == "Expenses:Materials"
-    assert str(docs["42.pdf"].date) == "2026-03-06"
+    assert docs["42.pdf"].date == dt.date(2026, 3, 6)
     assert docs["43.pdf"].account == "Liabilities:Card"
     assert docs["44.jpg"].account == "Expenses:Materials"
     assert all(d.tags == {"paperless"} for d in docs.values())
+    assert docs["44.jpg"].meta["lineno"] == line_of(path, "Bill paid with materials")
+    assert docs["42.pdf"].meta["paperless-id"] == 42
+    assert docs["42.pdf"].meta["paperless-title"] == "Receipt 42"
+    assert docs["42.pdf"].meta["paperless-url"] == f"{URL}/documents/42"
     txn = by_narration(entries, "Bill paid with materials")
-    assert txn.postings[1].meta["document-paperless"] == "44.jpg"
+    assert txn.postings[1].meta["document-paperless-44"] == "44.jpg"
 
 
 def test_a_statement_cited_by_a_transaction_goes_under_the_asserted_account(
@@ -153,11 +191,23 @@ def test_a_statement_cited_by_a_transaction_goes_under_the_asserted_account(
     assert [d.account for d in entries if isinstance(d, data.Document)] == ["Liabilities:Card"]
 
 
-def test_an_id_the_cache_lacks_is_an_error(write_ledger, tmp_path):
-    make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-03-07")})
-    body = RECEIPT.replace("paperless: 42", "paperless: 99")
-    _, errors, _ = load(write_ledger(body, {"cache": "cache"}))
-    assert any("Paperless 99 is not in the cache" in m for m in messages(errors))
+def test_a_document_is_never_dated_before_its_account_opens(write_ledger, tmp_path):
+    make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2025-12-20")})
+    entries, errors, _ = load(write_ledger(RECEIPT, {"cache": "cache"}))
+    assert errors == []
+    assert documents(entries)["42.pdf"].date == dt.date(2026, 1, 1)
+
+
+def test_a_stale_cache_is_an_error(write_ledger, tmp_path):
+    make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-03-07"),
+                                    43: ("43.pdf", b"%PDF-", "2026-03-07")})
+    (tmp_path / "cache" / "43.pdf").unlink()
+    body = RECEIPT + RECEIPT.replace("42", "43") + RECEIPT.replace("42", "99")
+    entries, errors, _ = load(write_ledger(body, {"cache": "cache"}))
+    found = messages(errors)
+    assert any("Paperless 99 is not in the cache" in m for m in found)
+    assert any("Paperless 43's file is gone from the cache" in m for m in found)
+    assert list(documents(entries)) == ["42.pdf"]
 
 
 def test_no_index_judges_nothing(write_ledger):
@@ -167,62 +217,124 @@ def test_no_index_judges_nothing(write_ledger):
     assert by_narration(entries, "Cable and connectors").meta["paperless-url"].endswith("/99")
 
 
-def test_a_missing_file_shows_nothing_and_says_nothing(write_ledger, tmp_path):
-    make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-03-07")})
-    (tmp_path / "cache" / "42.pdf").unlink()
-    entries, errors, _ = load(write_ledger(RECEIPT, {"cache": "cache"}))
-    assert errors == []
-    assert not [e for e in entries if isinstance(e, data.Document)]
-
-
 def test_the_register(write_ledger, tmp_path):
     make_cache(tmp_path / "cache", {
         43: ("43.pdf", b"%PDF-", "2026-02-13"),
         45: ("45.pdf", b"%PDF-", "2026-02-18"),
         42: ("42.pdf", b"%PDF-", "2026-03-07"),
+        46: ("46.pdf", b"%PDF-", "2026-02-21"),
     })
     body = RECEIPT + """
 2026-02-13 custom "paperless-uncited" 43 Liabilities:Card "statement; no assertion"
 2026-02-18 custom "paperless-uncited" 45 "paid on a card this ledger does not carry"
 2026-02-19 custom "paperless-uncited" 42 Expenses:Materials "cited after all"
 2026-02-20 custom "paperless-uncited" "x" Expenses:Materials "typo"
+2026-02-21 custom "paperless-uncited" 46 Liabilities:Crad "typo in the account"
 """
-    entries, errors, _ = load(write_ledger(body, {"cache": "cache", "url": URL}))
-    found = messages(errors)
-    assert any("Paperless 42 is registered as uncited, but an entry cites it" in m for m in found)
-    assert any('custom "paperless-uncited" "x" is not' in m for m in found)
+    path = write_ledger(body, {"cache": "cache", "url": URL})
+    entries, errors, _ = load(path)
+    found = {e.message: e.source["lineno"] for e in errors}
+    assert found == {
+        "Paperless 42 is registered as uncited, but an entry cites it":
+            line_of(path, "cited after all"),
+        'custom "paperless-uncited" "x" is not a Paperless document ID, which is a '
+        "bare whole number": line_of(path, '"typo"'),
+        "Paperless 46 is registered under Liabilities:Crad, which the ledger never opens":
+            line_of(path, "typo in the account"),
+    }
     uncited = [d for d in entries if isinstance(d, data.Document) and "uncited" in d.tags]
-    assert [(d.account, d.filename.rsplit("/", 1)[1]) for d in uncited] == [
+    assert [(d.account, Path(d.filename).name) for d in uncited] == [
         ("Liabilities:Card", "43.pdf")]
-    register = [e for e in entries if isinstance(e, data.Custom) and e.values[0].value == 43]
-    assert register[0].meta["paperless-url"] == f"{URL}/documents/43"
+    register = next(e for e in entries if isinstance(e, data.Custom) and e.values[0].value == 43)
+    assert register.meta["paperless-url"] == f"{URL}/documents/43"
+    assert register.meta["document-paperless-43"] == "43.pdf"
 
 
-def test_fava_opens_and_links_each_document(write_ledger, tmp_path):
+# Never a crash
+
+NASTY_INDEXES = [
+    {"documents": {"42": {}}},
+    {"documents": {"42": None}},
+    {"documents": {"42": "42.pdf"}},
+    {"documents": {"42": {"file": 5}}},
+    {"documents": {"42": {"file": ""}}},
+    {"documents": {"42": {"file": "../books.beancount"}}},
+    {"documents": {"42": {"file": "43.pdf"}}},
+    {"documents": {"42": {"file": "42.pdf", "created": 7, "title": ["x"]}}},
+    {"documents": {"x": {"file": "42.pdf"}}},
+    {"documents": []},
+    [],
+    "not json at all",
+]
+
+
+@pytest.mark.parametrize("index", NASTY_INDEXES)
+def test_a_malformed_index_never_crashes_the_plugin(write_ledger, tmp_path, index):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "42.pdf").write_bytes(b"%PDF-")
+    (cache / "index.json").write_text(index if isinstance(index, str) else json.dumps(index))
+    entries, errors, _ = load(write_ledger(RECEIPT, {"cache": "cache"}))
+    assert not [m for m in messages(errors) if "Error applying plugin" in m]
+    for d in documents(entries).values():
+        assert Path(d.filename).parent == cache  # nothing outside the cache
+
+
+@pytest.mark.parametrize("body, config", [
+    ('2026-02-13 custom "paperless-uncited"\n', {"url": URL}),
+    (RECEIPT, "{[1]: 2}"),
+    (RECEIPT, "{'url': " + "'" + URL + "', 'cache': 5}"),
+    (RECEIPT, "__import__('os')"),
+    ("2026-03-07 event \"place\" \"here\"\n  paperless: 42\n", {"url": URL}),
+    ("2026-03-07 note Expenses:Materials \"a note\"\n  paperless: 42\n", {"url": URL}),
+])
+def test_odd_ledgers_and_configs_never_crash_the_plugin(write_ledger, body, config):
+    if isinstance(config, str):
+        path = write_ledger(body, None)
+        path.write_text(f'plugin "beancount_paperless" "{config}"\n' + path.read_text())
+    else:
+        path = write_ledger(body, config)
+    _, errors, _ = load(path)
+    assert not [m for m in messages(errors)
+                if 'Error applying plugin "beancount_paperless"' in m]
+
+
+# Fava
+
+def test_fava_opens_the_right_document_for_each_citation(write_ledger, tmp_path):
+    fava_core = pytest.importorskip("fava.core")
     from fava.beans.funcs import hash_entry
-    from fava.core import FavaLedger
 
     make_cache(tmp_path / "cache", {
         42: ("42.pdf", b"%PDF-1", "2026-03-07"),
+        43: ("43.pdf", b"%PDF-2", "2026-03-07"),
         44: ("44.jpg", b"\xff\xd8\xff", "2026-03-08"),
     })
-    body = RECEIPT + """
+    body = """
+2026-03-07 * "Store" "Entry and posting cite different documents"
+  paperless: 42
+  Expenses:Materials        64.98 USD
+    paperless: 43
+  Liabilities:Card
+
 2026-03-08 * "Store" "Posting citation"
   Expenses:Materials         5.00 USD
     paperless: 44
   Liabilities:Card
 """
-    path = write_ledger(body, {"cache": "cache"})
-    lines = path.read_text().splitlines(keepends=True)
-    path.write_text(lines[0] + 'plugin "fava.plugins.link_documents"\n' + "".join(lines[1:]))
-    fava = FavaLedger(str(path))
+    path = write_ledger(body, {"cache": "cache"}, "fava.plugins.link_documents")
+    fava = fava_core.FavaLedger(str(path))
     assert fava.errors == []
     opened = {}
     for entry in fava.all_entries:
-        if isinstance(entry, data.Transaction) and entry.narration in (
-                "Cable and connectors", "Posting citation"):
-            file = fava.statement_path(hash_entry(entry), "document-paperless")
-            opened[entry.narration] = Path(file).read_bytes()
+        if isinstance(entry, data.Transaction):
+            metas = [entry.meta] + [p.meta or {} for p in entry.postings]
+            for key in {k for meta in metas for k in meta
+                        if k.startswith("document-paperless-")}:
+                file = fava.statement_path(hash_entry(entry), key)
+                opened[key] = Path(file).read_bytes()
             assert any(link.startswith("dok-") for link in entry.links)
-    assert opened == {"Cable and connectors": b"%PDF-1", "Posting citation": b"\xff\xd8\xff"}
+    assert opened == {"document-paperless-42": b"%PDF-1",
+                      "document-paperless-43": b"%PDF-2",
+                      "document-paperless-44": b"\xff\xd8\xff"}
     assert all("linked" in d.tags for d in fava.all_entries_by_type.Document)

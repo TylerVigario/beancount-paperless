@@ -1,6 +1,6 @@
 [project]
 name = "beancount-paperless"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Cite documents kept in Paperless-ngx from a Beancount ledger, by document ID, and open them from Fava"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -14,7 +14,13 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business :: Financial :: Accounting",
+    "Typing :: Typed",
 ]
 dependencies = ["beancount>=3"]
 
@@ -22,11 +28,19 @@ dependencies = ["beancount>=3"]
 beancount-paperless = "beancount_paperless.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "fava>=1.28"]
+# Fava 1.31 is the first to resolve `document*` links on postings, and needs
+# Python 3.11; the Fava test is skipped where it is absent.
+dev = ["pytest>=8", "ruff>=0.6", "fava>=1.31; python_version >= '3.11'"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/beancount_paperless/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

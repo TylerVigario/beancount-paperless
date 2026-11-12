@@ -14,6 +14,7 @@ import ast
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PLUGIN = "beancount_paperless"
 KEYS = {"url", "cache", "originals", "lock", "token_file", "version"}
@@ -55,6 +56,22 @@ def _path(value: object, key: str, base: Path) -> Path:
     return path if path.is_absolute() else base / path
 
 
+def _url(value: object) -> str:
+    """Paperless's address, which may include the subpath it is served under."""
+    message = "'url' must be an http:// or https:// address, as 'https://host/paperless'"
+    if not isinstance(value, str):
+        raise ConfigError(message)
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 -- raises ValueError on a malformed port
+    except ValueError:
+        raise ConfigError(message) from None
+    if parts.scheme not in ("http", "https") or not parts.hostname \
+            or parts.query or parts.fragment:
+        raise ConfigError(message)
+    return value.rstrip("/")
+
+
 def parse(text: str | None, base: Path) -> Config:
     """The configuration a plugin line's string gives, with relative paths
     taken from base, the folder of the ledger that carries the line."""
@@ -64,19 +81,17 @@ def parse(text: str | None, base: Path) -> Config:
             "a 'cache', as plugin \"beancount_paperless\" \"{'url': '...'}\"")
     try:
         raw = ast.literal_eval(text)
-    except (ValueError, SyntaxError) as exc:
+    except Exception as exc:  # noqa: BLE001 -- literal_eval raises more than it documents
         raise ConfigError(f"the configuration is not a Python dict: {exc}") from None
     if not isinstance(raw, dict):
         raise ConfigError("the configuration must be a dict")
-    unknown = sorted(set(raw) - KEYS)
+    unknown = sorted(str(k) for k in raw if k not in KEYS)
     if unknown:
-        raise ConfigError(f"unknown configuration keys: {', '.join(map(str, unknown))}")
+        raise ConfigError(f"unknown configuration keys: {', '.join(unknown)}")
 
     url = raw.get("url")
     if url is not None:
-        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
-            raise ConfigError("'url' must be an http:// or https:// address")
-        url = url.rstrip("/")
+        url = _url(url)
     version = raw.get("version", "original")
     if version not in ("original", "archive"):
         raise ConfigError("'version' must be 'original' or 'archive'")

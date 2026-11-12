@@ -19,12 +19,16 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from beancount.core import data
 from beancount.core.account import TYPE as ACCOUNT_TYPE
 
 KEY = re.compile(r"^paperless(-[1-9][0-9]*)?$")
+# Keys that look meant as a citation and are not one: `paperless2`,
+# `paperless_2`, `paperless-02`. They would otherwise cite nothing, silently.
+NEAR_MISS = re.compile(r"^paperless[-_]?[0-9]+$")
 REGISTER = "paperless-uncited"
 
 
@@ -32,8 +36,11 @@ def paperless_id(value: Any) -> int | None:
     """The document ID a value names, or None if it is not one.
 
     Only a bare whole number is: a string, even of digits, is not how an ID is
-    written, and True would otherwise read as document 1."""
+    written, `42.0` is not bare, and True would otherwise read as document 1."""
     if isinstance(value, bool):
+        return None
+    if isinstance(value, Decimal) and (not value.is_finite()
+                                       or value.as_tuple().exponent != 0):
         return None
     try:
         n = int(value)
@@ -93,10 +100,22 @@ def registrations(entries: list) -> list[Registration]:
     for i, entry in enumerate(entries):
         if not (isinstance(entry, data.Custom) and entry.type == REGISTER):
             continue
-        value = entry.values[0].value if entry.values else None
-        account = next((v.value for v in entry.values[1:]
+        values = entry.values or []
+        value = values[0].value if values else None
+        account = next((v.value for v in values[1:]
                         if v.dtype == ACCOUNT_TYPE), None)
         out.append(Registration(i, entry, value, paperless_id(value), account))
+    return out
+
+
+def near_misses(entries: list) -> list[tuple[Any, str]]:
+    """(entry, key) for every metadata key that looks meant as a citation."""
+    out = []
+    for entry in entries:
+        metas = [getattr(entry, "meta", None) or {}]
+        metas += [p.meta or {} for p in getattr(entry, "postings", None) or []]
+        out += [(entry, key) for meta in metas for key in meta
+                if NEAR_MISS.match(key) and not KEY.match(key)]
     return out
 
 
