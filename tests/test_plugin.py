@@ -323,7 +323,8 @@ def test_the_register(write_ledger, tmp_path):
         ("Liabilities:Card", "43.pdf")]
     register = next(e for e in entries if isinstance(e, data.Custom) and e.values[0].value == 43)
     assert register.meta["paperless-url"] == f"{URL}/documents/43"
-    assert register.meta["document-paperless-43"] == "43.pdf"
+    # No document key: linked, Fava would tag it #linked and its journal hide it
+    assert not [k for k in register.meta if k.startswith("document")]
 
 
 # Never a crash
@@ -384,6 +385,7 @@ def test_fava_opens_the_right_document_for_each_citation(write_ledger, tmp_path)
         42: ("42.pdf", b"%PDF-1", "2026-03-07"),
         43: ("43.pdf", b"%PDF-2", "2026-03-07"),
         44: ("44.jpg", b"\xff\xd8\xff", "2026-03-08"),
+        45: ("45.pdf", b"%PDF-4", "2026-03-09"),
     })
     body = """
 2026-03-07 * "Store" "Entry and posting cite different documents"
@@ -396,6 +398,8 @@ def test_fava_opens_the_right_document_for_each_citation(write_ledger, tmp_path)
   Expenses:Materials         5.00 USD
     paperless: 44
   Liabilities:Card
+
+2026-03-09 custom "paperless-uncited" 45 Liabilities:Card "statement"
 """
     path = write_ledger(body, {"cache": "cache"}, "fava.plugins.link_documents")
     fava = fava_core.FavaLedger(str(path))
@@ -412,4 +416,8 @@ def test_fava_opens_the_right_document_for_each_citation(write_ledger, tmp_path)
     assert opened == {"document-paperless-42": b"%PDF-1",
                       "document-paperless-43": b"%PDF-2",
                       "document-paperless-44": b"\xff\xd8\xff"}
-    assert all("linked" in d.tags for d in fava.all_entries_by_type.Document)
+    shown = {Path(d.filename).name: d.tags for d in fava.all_entries_by_type.Document}
+    assert all("linked" in shown[f"{doc}.{ext}"] for doc, ext in
+               ((42, "pdf"), (43, "pdf"), (44, "jpg")))
+    # A registered document is not linked, so the journal shows it under its account
+    assert shown["45.pdf"] == {"paperless", "uncited"}

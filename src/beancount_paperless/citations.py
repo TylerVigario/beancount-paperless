@@ -119,7 +119,14 @@ def near_misses(entries: list) -> list[tuple[Any, str]]:
     return out
 
 
+def accounted(entries: list) -> tuple[set[int], set[int]]:
+    """The documents the ledger cites, and those it registers as uncited, by
+    well-formed IDs."""
+    return ({c.doc for c in citations(entries) if c.doc is not None},
+            {r.doc for r in registrations(entries) if r.doc is not None})
+
+
 def cited_ids(entries: list) -> set[int]:
     """Every document the ledger cites or registers, by a well-formed ID."""
-    return ({c.doc for c in citations(entries) if c.doc is not None}
-            | {r.doc for r in registrations(entries) if r.doc is not None})
+    cited, registered = accounted(entries)
+    return cited | registered

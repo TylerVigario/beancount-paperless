@@ -69,6 +69,17 @@ def test_sync_copies_what_is_cited(setup, paperless, tmp_path, capsys):
     assert ledger.stat().st_mtime == 0  # nothing changed, so the ledger is not touched
 
 
+def test_each_command_counts_cited_and_registered_apart(setup, tmp_path, capsys):
+    ledger = setup(lock="paperless.lock")
+    assert main(["sync", str(ledger)]) == 0
+    assert main(["lock", str(ledger)]) == 0
+    assert main(["check", str(ledger)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert [line.split(";")[0] for line in out] == [
+        "sync: 1 cited and 1 registered", "lock: 1 cited and 1 registered",
+        "check: 1 cited and 1 registered"]
+
+
 def test_sync_touches_the_ledger_when_the_cache_changes(setup, tmp_path):
     ledger = setup()
     os.utime(ledger, (0, 0))

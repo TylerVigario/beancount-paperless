@@ -10,15 +10,15 @@ line, and the Paperless API token from BEANCOUNT_PAPERLESS_TOKEN or the line's
 what it cites, and proves the address and the token with one request before
 anything else.
 
-  sync   Copy every document the ledger cites into the cache, checking each
-         against the checksum Paperless records, and drop any it no longer
-         cites. With `originals`, link to Paperless's own files instead. When
-         the cache changes it touches the ledger, so Beancount's cache and a
-         running Fava both load again.
-  lock   Record in the `lock` file, for each cited document not yet in it,
+  sync   Copy every document the ledger cites or registers into the cache,
+         checking each against the checksum Paperless records, and drop any
+         it no longer does. With `originals`, link to Paperless's own files
+         instead. When the cache changes it touches the ledger, so Beancount's
+         cache and a running Fava both load again.
+  lock   Record in the `lock` file, for each such document not yet in it,
          the version cited and its checksum. --accept ID records an ID again,
          after a change to it has been looked at.
-  check  Prove every cited document still exists and, with a lock, still
+  check  Prove every such document still exists and, with a lock, still
          holds the version and the file it was cited for. Paperless can add a
          version to a document, or put a new file behind an ID; a citation is
          only as good as this.
@@ -42,7 +42,7 @@ from beancount.loader import LoadError
 from beancount.parser.grammar import ParserError, ParserSyntaxError
 
 from beancount_paperless import cache as cache_
-from beancount_paperless.citations import cited_ids
+from beancount_paperless.citations import accounted, cited_ids
 from beancount_paperless.client import (
     ApiError,
     Forbidden,
@@ -57,9 +57,9 @@ from beancount_paperless.plugin import PaperlessError
 
 TOKEN_ENV = "BEANCOUNT_PAPERLESS_TOKEN"
 LOCK_HEADER = (
-    "# Paperless documents this ledger cites: ID, the version cited, and the\n"
-    "# checksum of its file. Written by `beancount-paperless lock`; never by\n"
-    "# hand.\n")
+    "# Paperless documents this ledger cites or registers: ID, the version\n"
+    "# cited, and the checksum of its file. Written by `beancount-paperless\n"
+    "# lock`; never by hand.\n")
 # What a Paperless answer not shaped as Paperless's raises when it is read.
 UNEXPECTED = (KeyError, TypeError, AttributeError, ValueError)
 
@@ -122,6 +122,13 @@ def client(cfg: Config) -> Paperless:
     except ApiError as exc:
         raise Failure(str(exc)) from None
     return paperless
+
+
+def counted(entries: list) -> str:
+    """How many documents the ledger cites, and how many it registers: the
+    two are told apart, since a registered one is not cited."""
+    cited, registered = accounted(entries)
+    return f"{len(cited)} cited and {len(registered)} registered"
 
 
 def explain(paperless: Paperless, doc: int, exc: ApiError) -> str:
@@ -247,7 +254,7 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
 
     for line in failed:
         print("FAIL", line, file=sys.stderr)
-    print(f"sync: {len(documents)} cited, {tally['fetched']} fetched, "
+    print(f"sync: {counted(entries)}; {tally['fetched']} fetched, "
           f"{tally['linked']} linked, {tally['unchanged']} unchanged, "
           f"{removed} removed, {len(failed)} failed")
     return 1 if failed else 0
@@ -332,8 +339,8 @@ def lock(entries: list, cfg: Config, paperless: Paperless, accept: list[int]) ->
         lock_row(doc, *row) for doc, row in sorted(rows.items()))).encode("utf-8"))
     for line in failed:
         print("FAIL", line, file=sys.stderr)
-    print(f"lock: {len(rows)} cited documents, {added} newly recorded, "
-          f"{dropped} no longer cited, {len(failed)} failed")
+    print(f"lock: {counted(entries)}; {added} newly recorded, "
+          f"{dropped} no longer cited or registered, {len(failed)} failed")
     return 1 if failed else 0
 
 
@@ -395,7 +402,7 @@ def check(entries: list, cfg: Config, paperless: Paperless) -> int:
             failed.append(f"Paperless {doc}: {problem}")
     for line in failed:
         print("FAIL", line, file=sys.stderr)
-    print(f"check: {len(cited)} cited documents, {len(failed)} failed")
+    print(f"check: {counted(entries)}; {len(failed)} failed")
     return 1 if failed else 0
 
 

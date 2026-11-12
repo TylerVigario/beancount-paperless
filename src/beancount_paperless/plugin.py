@@ -16,7 +16,9 @@ so two citations sharing one key would open the same file. Load Fava's
 `link_documents` after this plugin to link the two both ways.
 
 A registered document, `custom "paperless-uncited" 43 Account "why"`, is shown
-under its account, tagged #uncited.
+under its account, tagged #uncited. Its entry gains no `document-*` key, so
+`link_documents` leaves it unlinked, and Fava's journal shows it there rather
+than hiding it as #linked.
 
 A citation that is wrong is an error on its entry, never a crash: one that is
 not a bare whole number, a key that looks meant as one and is not, a document
@@ -226,7 +228,6 @@ def _paperless(entries: list, options_map: dict, config: str | None):
         file = file_of(r.doc, meta, r.entry)
         if file is None or not r.account:
             continue
-        added[r.index, None][f"document-paperless-{r.doc}"] = file.name
         if (r.doc, r.account) not in documents:
             documents[r.doc, r.account] = document(
                 r.doc, meta, r.entry.date, r.account, file, frozenset({TAG, UNCITED}))

@@ -47,7 +47,9 @@ registered instead, with why, so every document is either cited or explained:
 ```
 
 The account is optional, but must be one the ledger opens. A document both
-cited and registered is an error.
+cited and registered is an error. In copy mode a registered document is shown
+under its account, tagged `#uncited`, and left unlinked, so Fava's journal
+shows it there.
 
 ## Link mode — the default
 
@@ -79,11 +81,11 @@ export BEANCOUNT_PAPERLESS_TOKEN=...   # or 'token_file' on the plugin line
 beancount-paperless sync books.beancount
 ```
 
-`sync` copies each document the ledger cites — only those, not the whole
-library — through Paperless's API, checks each against the checksum Paperless
-recorded for it, and removes any the ledger no longer cites. It refuses a
-folder that holds anything but its own cache, and removes only files it put
-there. When the cache changes it touches the ledger file, so Beancount's own
+`sync` copies each document the ledger cites or registers — only those, not
+the whole library — through Paperless's API, checks each against the checksum
+Paperless recorded for it, and removes any the ledger has let go of. It
+refuses a folder that holds anything but its own cache, and removes only files
+it put there. When the cache changes it touches the ledger file, so Beancount's own
 cache and a running Fava both load again.
 
 The plugin then makes each citation a Document entry that Fava serves itself,
@@ -124,11 +126,11 @@ beancount-paperless check books.beancount
 Paperless can add a version to a document — rotating a page does — or put a
 new file behind an ID. `lock` records, in the `lock` file committed beside the
 ledger, the version each document was cited at and its file's checksum.
-`check` proves every cited document still exists, and with a lock, that it
-still holds that version and that file, saying which of these it is when not:
-a newer version was added, the version cited was deleted, or the file is
-different. After looking, `lock --accept 42` records it again. Without a
-lock, `check` proves existence only. A lock naming an ID twice, as a merge
+`check` proves every document cited or registered still exists, and with a
+lock, that it still holds that version and that file, saying which of these it
+is when not: a newer version was added, the version cited was deleted, or the
+file is different. After looking, `lock --accept 42` records it again. Without
+a lock, `check` proves existence only. A lock naming an ID twice, as a merge
 that kept both sides would, is refused until one row is chosen.
 
 A lock made before Paperless 3, which recomputed every checksum as SHA-256,
@@ -149,7 +151,7 @@ document failed, naming it, and 2 if it could not run.
 | Key | |
 |---|---|
 | `url` | Paperless's address. Citations link to it; the command line reaches its API there. |
-| `cache` | Where `sync` keeps the cited documents. Turns on copy mode. |
+| `cache` | Where `sync` keeps the documents cited and registered. Turns on copy mode. |
 | `originals` | Paperless's originals folder, when on the same machine: link, do not copy. |
 | `version` | `original` (the default) or `archive`. |
 | `lock` | The file `lock` writes and `check` proves. |
@@ -166,11 +168,11 @@ Paperless.
 
 ## Security
 
-Fava has no login of its own. In copy mode, every document the ledger cites
-can be downloaded by anyone who can reach Fava, whatever Paperless's own
-permissions say. Fava serves only files a Document entry names, so this is
-limited to what the ledger cites — but put Fava behind authentication, or use
-link mode, if that matters.
+Fava has no login of its own. In copy mode, every document the ledger cites or
+registers can be downloaded by anyone who can reach Fava, whatever Paperless's
+own permissions say. Fava serves only files a Document entry names, so this is
+limited to what the ledger cites or registers — but put Fava behind
+authentication, or use link mode, if that matters.
 
 ## License
 
