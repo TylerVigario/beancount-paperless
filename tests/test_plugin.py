@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,13 @@ def load(path):
 
 def messages(errors):
     return [e.message for e in errors]
+
+
+def crashed(errors):
+    """Whether the plugin failed outright, whether or not it caught it."""
+    return [m for m in messages(errors)
+            if 'Error applying plugin "beancount_paperless"' in m
+            or "beancount_paperless failed" in m]
 
 
 def line_of(path: Path, text: str) -> int:
@@ -72,6 +80,16 @@ def test_no_configuration_is_an_error(write_ledger):
 def test_bad_configuration_is_an_error(write_ledger, config, expected):
     _, errors, _ = load(write_ledger(RECEIPT, config))
     assert any(expected in m for m in messages(errors)), messages(errors)
+
+
+@pytest.mark.parametrize("path", [r"C:\\Users\\me\\cache", r"C:\\new\\cache"])
+def test_a_windows_path_with_backslashes_says_to_use_forward_slashes(write_ledger, path):
+    ledger = write_ledger(RECEIPT, None)
+    ledger.write_text(f'plugin "beancount_paperless" "{{\'cache\': \'{path}\'}}"\n'
+                      + ledger.read_text())
+    _, errors, _ = load(ledger)
+    assert any("write paths with forward slashes" in m for m in messages(errors)), \
+        messages(errors)
 
 
 # Link mode
@@ -191,6 +209,24 @@ def test_a_statement_cited_by_a_transaction_goes_under_the_asserted_account(
     assert [d.account for d in entries if isinstance(d, data.Document)] == ["Liabilities:Card"]
 
 
+def test_documents_follow_renamed_root_accounts(tmp_path):
+    make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-03-07")})
+    path = tmp_path / "livres.beancount"
+    path.write_text("""plugin "beancount_paperless" "{'cache': 'cache'}"
+option "name_expenses" "Depenses"
+option "name_liabilities" "Passifs"
+2026-01-01 open Passifs:Carte
+2026-01-01 open Depenses:Materiel
+2026-03-07 * "Quincaillerie" "Cable"
+  paperless: 42
+  Passifs:Carte         -64.98 EUR
+  Depenses:Materiel
+""")
+    entries, errors, _ = load(path)
+    assert errors == []
+    assert documents(entries)["42.pdf"].account == "Depenses:Materiel"
+
+
 def test_a_document_is_never_dated_before_its_account_opens(write_ledger, tmp_path):
     make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2025-12-20")})
     entries, errors, _ = load(write_ledger(RECEIPT, {"cache": "cache"}))
@@ -208,6 +244,46 @@ def test_a_stale_cache_is_an_error(write_ledger, tmp_path):
     assert any("Paperless 99 is not in the cache" in m for m in found)
     assert any("Paperless 43's file is gone from the cache" in m for m in found)
     assert list(documents(entries)) == ["42.pdf"]
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0,
+                    reason="needs POSIX permissions that bind")
+def test_a_cached_file_that_cannot_be_reached_fails_that_citation_only(
+        write_ledger, tmp_path, monkeypatch):
+    make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-03-07"),
+                                    43: ("43.pdf", b"%PDF-", "2026-03-07")})
+    shut = tmp_path / "shut"  # a link into a folder the reader may not search
+    shut.mkdir()
+    (tmp_path / "cache" / "43.pdf").rename(shut / "43.pdf")
+    (tmp_path / "cache" / "43.pdf").symlink_to(shut / "43.pdf")
+    exists = Path.exists
+
+    def as_before_3_13(self, *args, **kwargs):  # Path.exists raised on EACCES
+        try:
+            os.stat(self)
+        except PermissionError:
+            raise
+        except OSError:
+            pass
+        return exists(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", as_before_3_13)
+    shut.chmod(0)
+    try:
+        entries, errors, _ = load(write_ledger(RECEIPT + RECEIPT.replace("42", "43"),
+                                               {"cache": "cache"}))
+    finally:
+        shut.chmod(0o700)
+    assert not crashed(errors)
+    assert list(documents(entries)) == ["42.pdf"]
+    assert any("Paperless 43's file" in m for m in messages(errors))
+
+
+def test_cited_and_registered_is_an_error_before_sync_too(write_ledger, tmp_path):
+    make_cache(tmp_path / "cache", {})
+    body = RECEIPT + '2026-02-19 custom "paperless-uncited" 42 Expenses:Materials "x"\n'
+    _, errors, _ = load(write_ledger(body, {"cache": "cache"}))
+    assert "Paperless 42 is registered as uncited, but an entry cites it" in messages(errors)
 
 
 def test_no_index_judges_nothing(write_ledger):
@@ -275,7 +351,7 @@ def test_a_malformed_index_never_crashes_the_plugin(write_ledger, tmp_path, inde
     (cache / "42.pdf").write_bytes(b"%PDF-")
     (cache / "index.json").write_text(index if isinstance(index, str) else json.dumps(index))
     entries, errors, _ = load(write_ledger(RECEIPT, {"cache": "cache"}))
-    assert not [m for m in messages(errors) if "Error applying plugin" in m]
+    assert not crashed(errors)
     for d in documents(entries).values():
         assert Path(d.filename).parent == cache  # nothing outside the cache
 
@@ -295,8 +371,7 @@ def test_odd_ledgers_and_configs_never_crash_the_plugin(write_ledger, body, conf
     else:
         path = write_ledger(body, config)
     _, errors, _ = load(path)
-    assert not [m for m in messages(errors)
-                if 'Error applying plugin "beancount_paperless"' in m]
+    assert not crashed(errors)
 
 
 # Fava

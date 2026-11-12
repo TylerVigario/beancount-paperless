@@ -1,8 +1,9 @@
 """A small Paperless-ngx API client: just what sync, lock and check need.
 
 Standard library only, and read-only: every call is a GET. The token is sent
-as `Authorization: Token ...`, never on a redirect to another host, and is
-never printed, logged or written anywhere.
+as `Authorization: Token ...` to Paperless's address and nowhere else, and is
+never printed, logged or written anywhere. No redirect is followed: one is
+named, so that `url` can be set to where it leads.
 
 No API version is requested. Paperless answers with its own default, and the
 only field read here that differs between versions is `created`, a date from
@@ -50,7 +51,19 @@ def algorithm(checksum: str) -> str:
 
 
 def digest(body: bytes, name: str) -> str:
-    return hashlib.new(name, body).hexdigest()
+    # Not for security: Python built for FIPS refuses MD5 unless told so.
+    return hashlib.new(name, body, usedforsecurity=False).hexdigest()
+
+
+class _Refuse(urllib.request.HTTPRedirectHandler):
+    """Follow no redirect. Followed, it would carry the token wherever it
+    led; with the token held back, the next answer would blame the token."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_Refuse)
 
 
 class Paperless:
@@ -61,13 +74,15 @@ class Paperless:
 
     def _get(self, path: str, accept: str = "application/json") -> bytes:
         request = urllib.request.Request(self.api + path, headers={"Accept": accept})
-        # Unredirected: a redirect to another host, as from a sign-in proxy,
-        # must not carry the token there.
         request.add_unredirected_header("Authorization", f"Token {self._token}")
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with _OPENER.open(request, timeout=self.timeout) as response:
                 return response.read()
         except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                # As written, since the server wrote it, not the user
+                raise ApiError(f"Paperless redirects to {exc.headers.get('Location')!r}; "
+                               f"set 'url' to the address it is served at") from None
             kind = {401: Unauthorized, 403: Forbidden, 404: Missing}.get(exc.code, ApiError)
             raise kind(f"HTTP {exc.code}") from None
         except urllib.error.URLError as exc:
@@ -101,7 +116,11 @@ class Paperless:
 
     def root(self, doc: int) -> int:
         """The document an ID is now a version of."""
-        return int(self._json(f"/documents/{doc}/root/")["root_id"])
+        answer = self._json(f"/documents/{doc}/root/")
+        try:
+            return int(answer["root_id"])
+        except (KeyError, TypeError, ValueError):
+            raise ApiError("Paperless answered without a root_id") from None
 
     def download(self, doc: int, original: bool, version: int | None = None) -> bytes:
         """The original as given to Paperless, or its archived PDF; of the
@@ -112,9 +131,16 @@ class Paperless:
                          + ("?" + "&".join(query) if query else ""), accept="*/*")
 
     def why_missing(self, doc: int) -> str:
-        """Why a document's own page answered 404, which Paperless gives both
-        for no document and for one the token may not see -- and for an ID
-        that was merged into another document as one of its versions."""
+        """Why Paperless answered 404 about a document. A download answers it
+        when Paperless has lost the file; the document's own page, both for
+        no document and for one the token may not see -- and for an ID that
+        was merged into another document as one of its versions."""
+        try:
+            self.document(doc)
+        except Missing:
+            pass
+        else:
+            return "Paperless has the document but not its file"
         try:
             self.metadata(doc)
         except Forbidden:

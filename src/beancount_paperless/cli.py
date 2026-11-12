@@ -30,11 +30,11 @@ run at all.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import mimetypes
 import os
 import secrets
 import sys
-import tempfile
 from pathlib import Path
 
 from beancount import loader
@@ -60,14 +60,21 @@ LOCK_HEADER = (
     "# Paperless documents this ledger cites: ID, the version cited, and the\n"
     "# checksum of its file. Written by `beancount-paperless lock`; never by\n"
     "# hand.\n")
-# Errors that mean the ledger may not say all it cites: a file that did not
-# load, text that did not parse, a citation written wrong. Others, such as a
-# failed balance assertion, leave the citations whole.
-BLOCKING = (LoadError, ParserError, ParserSyntaxError, PaperlessError)
+# What a Paperless answer not shaped as Paperless's raises when it is read.
+UNEXPECTED = (KeyError, TypeError, AttributeError, ValueError)
 
 
 class Failure(Exception):
     """A reason the command cannot run at all."""
+
+
+def hides_citations(error) -> bool:
+    """Whether an error means the ledger may not say all it cites: a file that
+    did not load, text that did not parse, a citation written wrong, or an
+    entry Beancount could not book, which it drops, citations and all. Others,
+    such as a failed balance assertion, leave the citations whole."""
+    return (isinstance(error, (LoadError, ParserError, ParserSyntaxError, PaperlessError))
+            or type(error).__module__.startswith("beancount.parser.booking"))
 
 
 def ledger(path: str) -> tuple[list, Config, Path]:
@@ -75,7 +82,7 @@ def ledger(path: str) -> tuple[list, Config, Path]:
     if not filename.is_file():
         raise Failure(f"no ledger at {path}")
     entries, errors, options_map = loader.load_file(str(filename))
-    blocking = [e for e in errors if isinstance(e, BLOCKING)]
+    blocking = [e for e in errors if hides_citations(e)]
     if blocking:
         for e in blocking:
             where = e.source or {}
@@ -98,6 +105,8 @@ def client(cfg: Config) -> Paperless:
             token = cfg.token_file.read_text(encoding="utf-8").strip()
         except OSError as exc:
             raise Failure(f"cannot read token_file {cfg.token_file}: {exc.strerror}") from None
+        except UnicodeDecodeError:
+            raise Failure(f"token_file {cfg.token_file} is not UTF-8 text") from None
     if not token:
         raise Failure(f"no Paperless API token: set {TOKEN_ENV} or the plugin "
                       f"line's 'token_file'")
@@ -137,20 +146,10 @@ def extension(meta: dict) -> str:
     return suffix if cache_.EXTENSION.match(suffix) else ".bin"
 
 
-def _write(folder: Path, name: str, body: bytes) -> None:
-    """Replace folder/name with body, through a file no one else can be
-    holding: a fixed temporary name could be a leftover link to anywhere."""
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(body)
-        umask = os.umask(0)
-        os.umask(umask)
-        os.chmod(tmp, 0o666 & ~umask)
-        os.replace(tmp, folder / name)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+def _links_to(link: Path, source: Path) -> bool:
+    """Whether link is a symbolic link to source. Windows reads a link back
+    with the prefix it stores it under, which names the same path."""
+    return link.is_symlink() and Path(os.readlink(link).removeprefix("\\\\?\\")) == source
 
 
 def _link(folder: Path, name: str, source: Path) -> None:
@@ -175,10 +174,13 @@ def fetch(paperless: Paperless, cfg: Config, doc: int, tally: dict) -> dict:
     target = cfg.cache / name
     media = meta.get("media_filename")
     if cfg.originals and not archive and media:
-        source = cfg.originals / media
+        # The name is the server's: a file it names must be in its folder.
+        source = Path(os.path.normpath(cfg.originals / media))
+        if not source.is_relative_to(os.path.normpath(cfg.originals)):
+            raise ApiError(f"Paperless names a file outside 'originals': {media!r}")
         if digest(source.read_bytes(), algo) != checksum:
             raise ApiError(f"{source} does not match Paperless's checksum")
-        if target.is_symlink() and os.readlink(target) == str(source):
+        if _links_to(target, source):
             tally["unchanged"] += 1
         else:
             _link(cfg.cache, name, source)
@@ -190,7 +192,7 @@ def fetch(paperless: Paperless, cfg: Config, doc: int, tally: dict) -> dict:
         body = paperless.download(doc, original=not archive)
         if digest(body, algo) != checksum:
             raise ApiError("the download does not match Paperless's checksum")
-        _write(cfg.cache, name, body)
+        cache_.write(cfg.cache, name, body)
         tally["fetched"] += 1
     return {"title": info.get("title"), "created": str(info.get("created") or "")[:10],
             "file": name, "checksum": checksum}
@@ -199,25 +201,39 @@ def fetch(paperless: Paperless, cfg: Config, doc: int, tally: dict) -> dict:
 def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) -> int:
     if cfg.cache is None:
         raise Failure("the plugin line needs a 'cache' for sync to fill")
+    if cfg.cache.exists() and not cfg.cache.is_dir():
+        raise Failure(f"'cache' is not a folder: {cfg.cache}")
     foreign = cache_.foreign(cfg.cache)
     if foreign:
-        raise Failure(f"{cfg.cache} holds files but no {cache_.INDEX} "
+        raise Failure(f"{cfg.cache} holds files but no {cache_.INDEX} of a cache "
                       f"({', '.join(foreign[:3])}{', …' if len(foreign) > 3 else ''}); "
                       f"point 'cache' at a folder of its own")
-    cfg.cache.mkdir(parents=True, exist_ok=True)
-    old = cache_.load(cfg.cache) or {}
+    old = cache_.load(cfg.cache)
+    if old is None:  # a new cache: its index first, so the folder is known as one
+        old = {}
+        cache_.save(cfg.cache, old)
     documents, failed = {}, []
     tally = {"fetched": 0, "linked": 0, "unchanged": 0}
-    for doc in sorted(cited_ids(entries)):
-        try:
-            documents[str(doc)] = fetch(paperless, cfg, doc, tally)
-            continue
-        except ApiError as exc:
-            failed.append(f"Paperless {doc}: {explain(paperless, doc, exc)}")
-        except (OSError, KeyError, TypeError) as exc:
-            failed.append(f"Paperless {doc}: {type(exc).__name__}: {exc}")
-        if str(doc) in old:  # keep the copy it had, rather than none
-            documents[str(doc)] = old[str(doc)]
+    try:
+        for doc in sorted(cited_ids(entries)):
+            try:
+                documents[str(doc)] = fetch(paperless, cfg, doc, tally)
+                continue
+            except ApiError as exc:
+                failed.append(f"Paperless {doc}: {explain(paperless, doc, exc)}")
+            except OSError as exc:
+                failed.append(f"Paperless {doc}: {type(exc).__name__}: {exc}")
+            except UNEXPECTED as exc:
+                failed.append(f"Paperless {doc}: unexpected answer ({type(exc).__name__})")
+            if str(doc) in old:  # keep the copy it had, rather than none
+                documents[str(doc)] = old[str(doc)]
+    except BaseException:
+        # Stopped part way: index all the folder holds, old and new, so the
+        # next sync finds its own cache and removes nothing it should keep.
+        if cache_.save(cfg.cache, {**old, **documents}):
+            with contextlib.suppress(OSError):
+                os.utime(ledger_file)
+        raise
 
     keep = {d["file"] for d in documents.values()}
     removed = 0
@@ -238,23 +254,43 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
 
 
 def read_lock(path: Path) -> dict[int, tuple[int | None, str, str]]:
-    """The lock's rows: ID -> (version cited, `algorithm:checksum`, title)."""
-    if not path.exists():
+    """The lock's rows: ID -> (version cited, `algorithm:checksum`, title).
+
+    A row is tab-separated, its title last and left off when empty, so that
+    an editor trimming trailing whitespace cannot break it."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return {}
+    except OSError as exc:
+        raise Failure(f"cannot read {path}: {exc.strerror}") from None
+    except UnicodeDecodeError:
+        raise Failure(f"{path} is not UTF-8 text") from None
     rows = {}
-    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line or line.startswith("#"):
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
         try:
-            doc, version, checksum, title = int(fields[0]), fields[1], fields[2], fields[3]
+            if len(fields) not in (3, 4):
+                raise ValueError
+            doc, version, checksum = int(fields[0]), fields[1], fields[2]
             name, hexdigest = checksum.split(":", 1)
             if algorithm(hexdigest) != name:
                 raise ValueError
-            rows[doc] = (int(version) if version else None, checksum, title)
-        except (IndexError, ValueError, ApiError):
+            row = (int(version) if version else None, checksum,
+                   fields[3] if len(fields) == 4 else "")
+        except (ValueError, ApiError):
             raise Failure(f"{path}:{n}: not a lock row: {line[:60]!r}") from None
+        if doc in rows:
+            raise Failure(f"{path}:{n}: a second row for Paperless {doc}")
+        rows[doc] = row
     return rows
+
+
+def lock_row(doc: int, version: int | None, checksum: str, title: str) -> str:
+    fields = [str(doc), "" if version is None else str(version), checksum]
+    return "\t".join([*fields, *([title] if title else [])]) + "\n"
 
 
 def pin(paperless: Paperless, doc: int) -> tuple[int | None, str, str]:
@@ -286,15 +322,14 @@ def lock(entries: list, cfg: Config, paperless: Paperless, accept: list[int]) ->
             continue
         except ApiError as exc:
             failed.append(f"Paperless {doc}: {explain(paperless, doc, exc)}")
-        except (KeyError, TypeError) as exc:
+        except UNEXPECTED as exc:
             failed.append(f"Paperless {doc}: unexpected answer ({type(exc).__name__})")
         if doc in have:  # keep the row it had, rather than none
             rows[doc] = have[doc]
     dropped = len(set(have) - cited)
     cfg.lock.parent.mkdir(parents=True, exist_ok=True)
-    _write(cfg.lock.parent, cfg.lock.name, (LOCK_HEADER + "".join(
-        f"{doc}\t{'' if version is None else version}\t{checksum}\t{title}\n"
-        for doc, (version, checksum, title) in sorted(rows.items()))).encode())
+    cache_.write(cfg.lock.parent, cfg.lock.name, (LOCK_HEADER + "".join(
+        lock_row(doc, *row) for doc, row in sorted(rows.items()))).encode("utf-8"))
     for line in failed:
         print("FAIL", line, file=sys.stderr)
     print(f"lock: {len(rows)} cited documents, {added} newly recorded, "
@@ -330,10 +365,8 @@ def verify(paperless: Paperless, doc: int, row: tuple | None) -> str | None:
             return None
         return f"holds a different file from the one it was cited for; {advice}"
     newest = versions[0]
-    if version is None:  # locked before Paperless kept versions
-        if same_file(paperless, doc, newest["id"], locked, newest["checksum"]):
-            return None
-        return f"holds a different file from the one it was cited for; {advice}"
+    if version is None:  # locked before Paperless kept versions: the root's file
+        version = next((v["id"] for v in versions if v.get("is_root")), doc)
     cited = next((v for v in versions if v.get("id") == version), None)
     if cited is None:
         return f"the version cited ({version}) was deleted; {advice}"
@@ -356,7 +389,7 @@ def check(entries: list, cfg: Config, paperless: Paperless) -> int:
                 problem = verify(paperless, doc, pinned.get(doc))
         except ApiError as exc:
             problem = explain(paperless, doc, exc)
-        except (KeyError, TypeError) as exc:
+        except UNEXPECTED as exc:
             problem = f"unexpected answer ({type(exc).__name__})"
         if problem:
             failed.append(f"Paperless {doc}: {problem}")
@@ -391,6 +424,9 @@ def main(argv: list[str] | None = None) -> int:
         return check(entries, cfg, paperless)
     except Failure as exc:
         print(f"beancount-paperless: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001 -- exit 1 says a document failed; this is not that
+        print(f"beancount-paperless: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
 

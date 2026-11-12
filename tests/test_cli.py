@@ -10,7 +10,9 @@ from http.server import BaseHTTPRequestHandler
 import pytest
 from conftest import serve
 
+from beancount_paperless import cli
 from beancount_paperless.cli import main
+from beancount_paperless.client import Paperless
 
 BODY = """
 2026-03-07 * "Hardware store" "Cable"
@@ -94,6 +96,17 @@ def test_sync_refuses_a_folder_that_is_not_a_cache(setup, tmp_path, capsys):
     assert (tmp_path / "2025.beancount").exists()
 
 
+def test_sync_refuses_a_folder_whose_index_json_is_not_a_cache(setup, tmp_path, capsys):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.json").write_text('{"pages": []}')
+    (site / "42.pdf").write_bytes(b"someone else's")
+    assert main(["sync", str(setup(cache="site"))]) == 2
+    assert "point 'cache' at a folder of its own" in capsys.readouterr().err
+    assert (site / "index.json").read_text() == '{"pages": []}'
+    assert (site / "42.pdf").read_bytes() == b"someone else's"
+
+
 def test_sync_never_writes_through_a_leftover_link(setup, tmp_path):
     ledger = setup()
     (tmp_path / "cache").mkdir()
@@ -101,8 +114,29 @@ def test_sync_never_writes_through_a_leftover_link(setup, tmp_path):
     victim = tmp_path / "victim"
     victim.write_bytes(b"untouched")
     (tmp_path / "cache" / ".42.pdf.tmp").symlink_to(victim)
+    (tmp_path / "cache" / ".index.json.tmp").symlink_to(victim)
     assert main(["sync", str(ledger)]) == 0
     assert victim.read_bytes() == b"untouched"
+    assert not (tmp_path / "cache" / "index.json").is_symlink()
+
+
+def test_an_interrupted_sync_leaves_a_cache_the_next_one_takes_up(
+        setup, tmp_path, monkeypatch):
+    ledger = setup()
+    fetch = cli.fetch
+
+    def interrupted(paperless, cfg, doc, tally):
+        if doc == 43:
+            raise KeyboardInterrupt
+        return fetch(paperless, cfg, doc, tally)
+
+    monkeypatch.setattr(cli, "fetch", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        main(["sync", str(ledger)])
+    assert set(index(tmp_path)) == {"42"}  # what it had, so the folder is still a cache
+    monkeypatch.setattr(cli, "fetch", fetch)
+    assert main(["sync", str(ledger)]) == 0
+    assert set(index(tmp_path)) == {"42", "43"}
 
 
 def test_sync_refuses_a_download_that_does_not_match(setup, paperless, tmp_path, capsys):
@@ -131,6 +165,15 @@ def test_a_cited_id_merged_into_another_document_is_named(setup, paperless, caps
     assert "Paperless 43: is now a version of Paperless 42; cite that" in capsys.readouterr().err
 
 
+def test_a_file_paperless_has_lost_is_not_called_a_merged_document(
+        setup, paperless, capsys):
+    paperless.lost.add(42)
+    assert main(["sync", str(setup())]) == 1
+    err = capsys.readouterr().err
+    assert "Paperless 42: Paperless has the document but not its file" in err
+    assert "version" not in err
+
+
 def test_sync_keeps_its_copy_of_a_document_it_cannot_fetch_now(setup, paperless, tmp_path):
     ledger = setup()
     assert main(["sync", str(ledger)]) == 0
@@ -147,10 +190,44 @@ def test_sync_links_to_originals_on_the_same_machine(setup, paperless, tmp_path)
     paperless.documents[43]["versions"][0]["media"] = False  # Paperless left it unnamed
     assert main(["sync", str(setup(originals=str(originals)))]) == 0
     link = tmp_path / "cache" / "42.pdf"
-    assert link.is_symlink() and os.readlink(link) == str(originals / "0000042.PDF")
+    assert link.is_symlink()  # Windows reads a link back with a \\?\ prefix
+    assert os.readlink(link).removeprefix("\\\\?\\") == str(originals / "0000042.PDF")
     assert (tmp_path / "cache" / "43.pdf").read_bytes() == b"%PDF-statement"
     assert [r for r in paperless.requests if "/download/" in r] == [
         "/api/documents/43/download/?original=true"]
+
+
+@pytest.mark.parametrize("absolute", [False, True])
+def test_sync_links_only_to_files_inside_originals(setup, paperless, tmp_path, capsys,
+                                                   absolute):
+    originals = tmp_path / "originals"
+    originals.mkdir()
+    outside = tmp_path / "outside.pdf"
+    outside.write_bytes(b"%PDF-receipt")  # the right bytes: only where it is is wrong
+    (originals / "0000043.pdf").write_bytes(b"%PDF-statement")
+    paperless.documents[42]["versions"][0]["media"] = (
+        str(outside) if absolute else "../outside.pdf")
+    assert main(["sync", str(setup(originals=str(originals)))]) == 1
+    assert "Paperless 42: Paperless names a file outside 'originals'" in capsys.readouterr().err
+    assert not (tmp_path / "cache" / "42.pdf").exists()
+
+
+def test_a_link_windows_reads_back_prefixed_is_unchanged(setup, paperless, tmp_path,
+                                                         monkeypatch, capsys):
+    originals = tmp_path / "originals"
+    originals.mkdir()
+    (originals / "0000042.PDF").write_bytes(b"%PDF-receipt")
+    (originals / "0000043.pdf").write_bytes(b"%PDF-statement")
+    ledger = setup(originals=str(originals))
+    assert main(["sync", str(ledger)]) == 0
+    readlink = os.readlink
+    monkeypatch.setattr(os, "readlink", lambda path:
+                        "\\\\?\\" + readlink(path).removeprefix("\\\\?\\"))
+    os.utime(ledger, (0, 0))
+    capsys.readouterr()
+    assert main(["sync", str(ledger)]) == 0
+    assert "2 unchanged" in capsys.readouterr().out
+    assert ledger.stat().st_mtime == 0
 
 
 def test_sync_replaces_a_file_whose_extension_changed(setup, paperless, tmp_path):
@@ -175,6 +252,19 @@ def test_md5_checksums_from_paperless_2(setup, paperless, tmp_path):
     assert index(tmp_path)["42"]["checksum"] == hashlib.md5(b"%PDF-receipt").hexdigest()
 
 
+def test_md5_where_it_is_refused_for_security(setup, paperless, monkeypatch):
+    new = hashlib.new
+
+    def fips(name, *args, usedforsecurity=True, **kwargs):  # as a FIPS build of Python
+        if name == "md5" and usedforsecurity:
+            raise ValueError("[digital envelope routines] unsupported")
+        return new(name, *args, usedforsecurity=usedforsecurity, **kwargs)
+
+    monkeypatch.setattr(hashlib, "new", fips)
+    paperless.v2 = True
+    assert main(["sync", str(setup())]) == 0
+
+
 # Refusing to run
 
 def test_a_ledger_that_does_not_load_cleanly_is_refused(setup, tmp_path, capsys):
@@ -183,6 +273,20 @@ def test_a_ledger_that_does_not_load_cleanly_is_refused(setup, tmp_path, capsys)
     assert main(["lock", str(ledger)]) == 2
     assert "fix those first" in capsys.readouterr().err
     assert (tmp_path / "paperless.lock").read_text() == "# kept\n"
+
+
+def test_a_ledger_that_does_not_book_is_refused(setup, tmp_path, capsys):
+    ledger = setup(lock="paperless.lock")
+    assert main(["sync", str(ledger)]) == 0
+    assert main(["lock", str(ledger)]) == 0
+    locked = (tmp_path / "paperless.lock").read_text()
+    # Two postings with no amount: Beancount drops the entry, and its citation
+    ledger.write_text(ledger.read_text().replace("        64.98 USD", ""))
+    assert main(["lock", str(ledger)]) == 2
+    assert main(["sync", str(ledger)]) == 2
+    assert "fix those first" in capsys.readouterr().err
+    assert (tmp_path / "paperless.lock").read_text() == locked
+    assert (tmp_path / "cache" / "42.pdf").exists()
 
 
 def test_a_wrong_citation_is_refused(setup, capsys):
@@ -220,7 +324,15 @@ def test_token_file_is_read_and_never_printed(setup, monkeypatch, tmp_path, caps
     assert "test-token" not in captured.out + captured.err
 
 
-def test_the_token_does_not_follow_a_redirect(setup, paperless):
+def test_a_token_file_that_is_not_text_is_said_plainly(setup, monkeypatch, tmp_path,
+                                                       capsys):
+    monkeypatch.setenv("BEANCOUNT_PAPERLESS_TOKEN", "")
+    (tmp_path / "token").write_bytes(b"\xfftest-token")
+    assert main(["sync", str(setup(token_file="token"))]) == 2
+    assert "is not UTF-8 text" in capsys.readouterr().err
+
+
+def test_a_redirect_is_named_and_not_followed(setup, paperless, capsys):
     seen = []
 
     class Elsewhere(BaseHTTPRequestHandler):
@@ -228,8 +340,8 @@ def test_the_token_does_not_follow_a_redirect(setup, paperless):
             pass
 
         def do_GET(self):
-            seen.append(self.headers.get("Authorization"))
-            self.send_response(401)
+            seen.append(self.path)
+            self.send_response(404)
             self.send_header("Content-Length", "0")
             self.end_headers()
 
@@ -240,7 +352,60 @@ def test_the_token_does_not_follow_a_redirect(setup, paperless):
     finally:
         server.shutdown()
         server.server_close()
-    assert seen and seen == [None] * len(seen)
+    assert seen == []
+    err = capsys.readouterr().err
+    assert f"Paperless redirects to '{url}/api/documents/" in err
+    assert "token" not in err
+
+
+@pytest.mark.parametrize("command, arrange, expected", [
+    ("sync", lambda tmp: (tmp / "cache").write_text("a file"), "is not a folder"),
+    ("check", lambda tmp: (tmp / "paperless.lock").mkdir(), "cannot read"),
+    ("check", lambda tmp: (tmp / "paperless.lock").write_bytes(b"\xff\xfe"),
+     "is not UTF-8 text"),
+])
+def test_a_misplaced_file_is_said_plainly(setup, tmp_path, capsys, command, arrange,
+                                          expected):
+    arrange(tmp_path)
+    assert main([command, str(setup(lock="paperless.lock"))]) == 2
+    err = capsys.readouterr().err
+    assert expected in err and "Traceback" not in err
+
+
+def test_an_unexpected_error_is_named_not_a_traceback(setup, monkeypatch, capsys):
+    def broken(*args):
+        raise RuntimeError("something odd")
+
+    monkeypatch.setattr(cli, "sync", broken)
+    assert main(["sync", str(setup())]) == 2
+    assert "beancount-paperless: RuntimeError: something odd" in capsys.readouterr().err
+
+
+def test_a_malformed_answer_fails_that_document_only(setup, paperless, monkeypatch, capsys):
+    ledger = setup(lock="paperless.lock")
+    assert main(["lock", str(ledger)]) == 0
+    document = Paperless.document
+
+    def odd(self, doc):
+        answer = document(self, doc)
+        if doc == 42:
+            answer["versions"] = ["not a version"]
+        return answer
+
+    monkeypatch.setattr(Paperless, "document", odd)
+    assert main(["check", str(ledger)]) == 1
+    err = capsys.readouterr().err
+    assert "Paperless 42: unexpected answer" in err and "Paperless 43" not in err
+
+
+def test_a_malformed_root_answer_still_names_the_merge(setup, paperless, monkeypatch, capsys):
+    paperless.add_version(42, 43, b"%PDF-statement")
+    del paperless.documents[43]
+    answer = Paperless._json
+    monkeypatch.setattr(Paperless, "_json", lambda self, path:
+                        {} if path.endswith("/root/") else answer(self, path))
+    assert main(["sync", str(setup())]) == 1
+    assert "Paperless 43: is now a version of another document" in capsys.readouterr().err
 
 
 # lock and check
@@ -292,6 +457,34 @@ def test_a_lock_made_on_paperless_2_survives_the_upgrade(setup, paperless, tmp_p
     paperless.documents[43]["versions"][0]["original"] = b"%PDF-replaced"
     assert main(["check", str(ledger)]) == 1
     assert "Paperless 43: holds a different file" in capsys.readouterr().err
+
+
+def test_a_lock_made_on_paperless_2_names_a_newer_version(setup, paperless, capsys):
+    paperless.v2 = True
+    ledger = setup(lock="paperless.lock")
+    assert main(["lock", str(ledger)]) == 0
+    paperless.v2 = False
+    paperless.add_version(42, 1042, b"%PDF-rotated")
+    assert main(["check", str(ledger)]) == 1
+    assert "Paperless 42: has a newer version than the one cited" in capsys.readouterr().err
+
+
+def test_a_lock_row_with_no_title_survives_an_editor(setup, paperless, tmp_path):
+    paperless.documents[42]["title"] = ""
+    ledger = setup(lock="paperless.lock")
+    assert main(["lock", str(ledger)]) == 0
+    lock = tmp_path / "paperless.lock"
+    lock.write_text("".join(line.rstrip() + "\n" for line in lock.read_text().splitlines()))
+    assert main(["check", str(ledger)]) == 0
+
+
+def test_a_lock_naming_an_id_twice_is_refused(setup, tmp_path, capsys):
+    ledger = setup(lock="paperless.lock")
+    assert main(["lock", str(ledger)]) == 0
+    lock = tmp_path / "paperless.lock"
+    lock.write_text(lock.read_text() + lock_rows(tmp_path)[0] + "\n")
+    assert main(["check", str(ledger)]) == 2
+    assert "paperless.lock:6: a second row for Paperless 42" in capsys.readouterr().err
 
 
 def test_lock_accept_keeps_the_row_when_it_cannot_fetch(setup, paperless, tmp_path):

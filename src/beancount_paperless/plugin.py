@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import collections
 import datetime as dt
+import os
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -73,14 +74,16 @@ def _source(meta: dict | None, fallback: str = "<beancount_paperless>") -> dict:
     return data.new_metadata(meta.get("filename", fallback), meta.get("lineno", 0))
 
 
-def account_for(citation: Citation, statement_accounts: set[str]) -> str | None:
+def account_for(citation: Citation, statement_accounts: set[str],
+                roots: tuple[str, ...] = ("Income", "Expenses")) -> str | None:
     """The account a cited document is shown under.
 
     A citation on a posting is that posting's. On a balance assertion, or any
     entry with one account, it is that account. On a transaction it is the
     account a balance assertion elsewhere cites the same document for -- it is
     that account's statement -- or else the first income or expense the entry
-    records, or else its first posting."""
+    records, under whatever names the ledger gives those roots, or else its
+    first posting."""
     if citation.posting is not None:
         return citation.posting.account
     entry = citation.entry
@@ -91,7 +94,7 @@ def account_for(citation: Citation, statement_accounts: set[str]) -> str | None:
         if account in statement_accounts:
             return account
     for account in accounts:
-        if account.split(":")[0] in ("Income", "Expenses"):
+        if account.split(":")[0] in roots:
             return account
     return accounts[0] if accounts else None
 
@@ -116,6 +119,8 @@ def _paperless(entries: list, options_map: dict, config: str | None):
     index = cache_.load(cfg.cache) if cfg.cache else None
     errors: list = []
     opens = {e.account: e.date for e in entries if isinstance(e, data.Open)}
+    roots = (options_map.get("name_income", "Income"),
+             options_map.get("name_expenses", "Expenses"))
 
     def known(doc: int, meta: dict, entry) -> bool:
         if index is not None and str(doc) not in index:
@@ -130,10 +135,11 @@ def _paperless(entries: list, options_map: dict, config: str | None):
         if index is None:
             return None
         file = cache_.path(cfg.cache, index[str(doc)])
-        if not file.exists():
+        if not os.path.exists(file):  # never raises, where Path.exists can
             errors.append(CacheError(
                 _source(meta), f"Paperless {doc}'s file is gone from the cache, "
-                f"or was renamed by Paperless; run beancount-paperless sync", entry))
+                f"cannot be read, or was renamed by Paperless; run "
+                f"beancount-paperless sync", entry))
             return None
         return file
 
@@ -163,14 +169,16 @@ def _paperless(entries: list, options_map: dict, config: str | None):
             f"paperless:, then paperless-2:, paperless-3: and on", entry))
 
     good: list[Citation] = []
+    cited: set[int] = set()
     for c in citations(entries):
         if c.doc is None:
             errors.append(PaperlessError(
                 _source(c.meta), f"{c.key}: {shown(c.value)} is not a Paperless "
                 f"document ID, which is a bare whole number", c.entry))
-        elif known(c.doc, c.meta, c.entry):
+            continue
+        cited.add(c.doc)
+        if known(c.doc, c.meta, c.entry):
             good.append(c)
-    cited = {c.doc for c in good}
 
     statement_accounts: dict[int, set[str]] = {}
     for c in good:
@@ -184,7 +192,7 @@ def _paperless(entries: list, options_map: dict, config: str | None):
         where = (c.index, None if c.posting is None else id(c.posting))
         if cfg.url:
             added[where][f"{c.key}-url"] = f"{cfg.url}/documents/{c.doc}"
-        account = account_for(c, statement_accounts.get(c.doc, set()))
+        account = account_for(c, statement_accounts.get(c.doc, set()), roots)
         file = file_of(c.doc, c.meta, c.entry) if account else None
         if file is None:
             continue

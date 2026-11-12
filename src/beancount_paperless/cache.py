@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 
 INDEX = "index.json"
@@ -53,17 +54,31 @@ def save(cache: Path, documents: dict[str, dict]) -> bool:
     text = json.dumps({"documents": dict(sorted(documents.items(),
                                                 key=lambda kv: int(kv[0])))},
                       indent=1) + "\n"
-    path = cache / INDEX
     try:
-        if path.read_text(encoding="utf-8") == text:
+        if (cache / INDEX).read_text(encoding="utf-8") == text:
             return False
-    except OSError:
+    except (OSError, ValueError):
         pass
     cache.mkdir(parents=True, exist_ok=True)
-    tmp = cache / f".{INDEX}.tmp"
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    write(cache, INDEX, text.encode("utf-8"))
     return True
+
+
+def write(folder: Path, name: str, body: bytes) -> None:
+    """Replace folder/name with body, through a file no one else can be
+    holding: a fixed temporary name could be a leftover link to anywhere, and
+    two runs at once would share it."""
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(body)
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(tmp, 0o666 & ~umask)
+        os.replace(tmp, folder / name)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def path(cache: Path, document: dict) -> Path:
@@ -73,7 +88,8 @@ def path(cache: Path, document: dict) -> Path:
 
 
 def foreign(cache: Path) -> list[str]:
-    """What is in the folder that a cache would not hold, if it has no index."""
-    if not cache.is_dir() or (cache / INDEX).exists():
+    """What is in the folder, if it is not a cache: one with no index of a
+    cache's own -- an `index.json` of anything else is someone else's."""
+    if not cache.is_dir() or load(cache) is not None:
         return []
     return sorted(p.name for p in cache.iterdir() if not p.name.startswith("."))

@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import ast
 import os
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
 PLUGIN = "beancount_paperless"
 KEYS = {"url", "cache", "originals", "lock", "token_file", "version"}
+# Beancount reads a backslash as an escape, and Python then reads what is left.
+SLASHES = "write paths with forward slashes, as 'C:/Users/me/paperless'"
 
 
 class ConfigError(ValueError):
@@ -52,6 +55,8 @@ class Config:
 def _path(value: object, key: str, base: Path) -> Path:
     if not isinstance(value, str) or not value:
         raise ConfigError(f"'{key}' must be a path")
+    if any(ord(c) < 32 for c in value):
+        raise ConfigError(f"'{key}' holds a control character; {SLASHES}")
     path = Path(os.path.expanduser(value))
     return path if path.is_absolute() else base / path
 
@@ -80,9 +85,12 @@ def parse(text: str | None, base: Path) -> Config:
             "beancount_paperless needs a configuration: at least a 'url' or "
             "a 'cache', as plugin \"beancount_paperless\" \"{'url': '...'}\"")
     try:
-        raw = ast.literal_eval(text)
+        with warnings.catch_warnings():  # an invalid escape is a warning, not an error
+            warnings.simplefilter("ignore")
+            raw = ast.literal_eval(text)
     except Exception as exc:  # noqa: BLE001 -- literal_eval raises more than it documents
-        raise ConfigError(f"the configuration is not a Python dict: {exc}") from None
+        hint = f"; {SLASHES}" if "\\" in text else ""
+        raise ConfigError(f"the configuration is not a Python dict: {exc}{hint}") from None
     if not isinstance(raw, dict):
         raise ConfigError("the configuration must be a dict")
     unknown = sorted(str(k) for k in raw if k not in KEYS)

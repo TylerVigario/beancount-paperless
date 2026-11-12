@@ -128,17 +128,21 @@ ledger, the version each document was cited at and its file's checksum.
 still holds that version and that file, saying which of these it is when not:
 a newer version was added, the version cited was deleted, or the file is
 different. After looking, `lock --accept 42` records it again. Without a
-lock, `check` proves existence only.
+lock, `check` proves existence only. A lock naming an ID twice, as a merge
+that kept both sides would, is refused until one row is chosen.
 
 A lock made before Paperless 3, which recomputed every checksum as SHA-256,
 still holds: where the algorithms differ, `check` fetches the file and hashes
 it the old way.
 
-Each command refuses a ledger that does not load cleanly enough to say what it
-cites, proves the address and the token with one request before anything else,
-and says why a document is unavailable: no such document, one the token may
-not see, or an ID now merged into another document as one of its versions.
-Each exits 1 if any document failed, naming it, and 2 if it could not run.
+Each command refuses a ledger with errors that may hide what it cites — text
+that did not parse, a citation written wrong, or an entry Beancount could not
+book, which it drops, citations and all — so that a typo cannot unlock a
+document or empty the cache. Each proves the address and the token with one
+request before anything else, and says why a document is unavailable: no such
+document, one the token may not see, an ID now merged into another document as
+one of its versions, or a file Paperless has lost. Each exits 1 if any
+document failed, naming it, and 2 if it could not run.
 
 ## Configuration
 
@@ -151,9 +155,14 @@ Each exits 1 if any document failed, naming it, and 2 if it could not run.
 | `lock` | The file `lock` writes and `check` proves. |
 | `token_file` | A file holding a Paperless API token. `BEANCOUNT_PAPERLESS_TOKEN` overrides it. |
 
-Relative paths are taken from the ledger's folder. The token is never read
-from the ledger, never sent on a redirect to another host, never printed, and
-never written anywhere. Nothing here writes to Paperless.
+Relative paths are taken from the ledger's folder. Write paths with forward
+slashes, on Windows too — `'C:/Users/me/paperless'` — since Beancount and then
+Python each read a backslash as an escape.
+
+The token is never read from the ledger, never printed, and never written
+anywhere, and goes only to `url`: no redirect is followed, and one is named
+instead, so `url` can be set to where it leads. Nothing here writes to
+Paperless.
 
 ## Security
 

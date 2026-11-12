@@ -4,8 +4,9 @@ The fake follows Paperless 3.4 where the tool depends on it: a document has
 versions, newest first, each its own ID with the root's ID the oldest; a
 version's own ID answers on /metadata/, /download/ and /root/ but not on the
 document's own page; a document the token may not see is a 404 on its page
-and a 403 elsewhere. With `v2 = True` it is Paperless 2 instead: no versions,
-and MD5 checksums.
+and a 403 elsewhere; a document whose file is gone from disk is a 404 on its
+download. With `v2 = True` it is Paperless 2 instead: no versions, and MD5
+checksums.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ class FakePaperless:
     def __init__(self):
         self.documents: dict[int, dict] = {}
         self.forbidden: set[int] = set()
+        self.lost: set[int] = set()
         self.requests: list[str] = []
         self.headers: list[dict] = []
         self.v2 = False
@@ -55,11 +57,12 @@ class FakePaperless:
 
     def metadata(self, v: dict) -> dict:
         archive = v["archive"]
+        media = v["media"]  # True for the usual name, False for none, or a name
         return {"original_checksum": v["checksum"] or self.checksum(v["original"]),
                 "original_filename": v["filename"],
                 "original_mime_type": "application/pdf",
-                "media_filename": f"{v['id']:07d}{Path(v['filename']).suffix}"
-                if v["media"] else None,
+                "media_filename": media if isinstance(media, str)
+                else f"{v['id']:07d}{Path(v['filename']).suffix}" if media else None,
                 "has_archive_version": archive is not None,
                 "archive_checksum": self.checksum(archive) if archive else None}
 
@@ -124,6 +127,8 @@ def _handler(fake: FakePaperless):
             if rest == ["root"]:
                 return self._json({"root_id": doc})
             if rest == ["download"]:
+                if doc in fake.lost:
+                    return self._send(404)
                 original = query.get("original") == ["true"]
                 body = v["original"] if original or v["archive"] is None else v["archive"]
                 return self._send(200, body, "application/octet-stream")
