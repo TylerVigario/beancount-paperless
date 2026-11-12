@@ -7,8 +7,10 @@ Paperless or, from a cache `sync` fills, makes it a document Fava opens.
 mechanism.
 
 It is built from the vts lane, whose `beancount-paperless.md` tracker holds
-the decisions behind it and what is still open. Its first user is that lane's
-ledger.
+the decisions behind it and what is still open. Two ledgers run on it as an
+editable install, the vts lane's and the finances lane's, so what is in this
+working tree is what both load: it never sits broken between commits, and a
+change to what a ledger sees is told to the finances lane.
 
 ## Rules
 
