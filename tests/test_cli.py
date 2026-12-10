@@ -199,7 +199,7 @@ def test_sync_links_to_originals_on_the_same_machine(setup, paperless, tmp_path)
     originals.mkdir()
     (originals / "0000042.PDF").write_bytes(b"%PDF-receipt")
     paperless.documents[43]["versions"][0]["media"] = False  # Paperless left it unnamed
-    assert main(["sync", str(setup(originals=str(originals)))]) == 0
+    assert main(["sync", str(setup(originals=originals.as_posix()))]) == 0
     link = tmp_path / "cache" / "42.pdf"
     assert link.is_symlink()  # Windows reads a link back with a \\?\ prefix
     assert os.readlink(link).removeprefix("\\\\?\\") == str(originals / "0000042.PDF")
@@ -218,7 +218,7 @@ def test_sync_links_only_to_files_inside_originals(setup, paperless, tmp_path, c
     (originals / "0000043.pdf").write_bytes(b"%PDF-statement")
     paperless.documents[42]["versions"][0]["media"] = (
         str(outside) if absolute else "../outside.pdf")
-    assert main(["sync", str(setup(originals=str(originals)))]) == 1
+    assert main(["sync", str(setup(originals=originals.as_posix()))]) == 1
     assert "Paperless 42: Paperless names a file outside 'originals'" in capsys.readouterr().err
     assert not (tmp_path / "cache" / "42.pdf").exists()
 
@@ -229,7 +229,7 @@ def test_a_link_windows_reads_back_prefixed_is_unchanged(setup, paperless, tmp_p
     originals.mkdir()
     (originals / "0000042.PDF").write_bytes(b"%PDF-receipt")
     (originals / "0000043.pdf").write_bytes(b"%PDF-statement")
-    ledger = setup(originals=str(originals))
+    ledger = setup(originals=originals.as_posix())
     assert main(["sync", str(ledger)]) == 0
     readlink = os.readlink
     monkeypatch.setattr(os, "readlink", lambda path:
