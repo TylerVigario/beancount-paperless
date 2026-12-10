@@ -6,12 +6,6 @@ Paperless or, from a cache `sync` fills, makes it a document Fava opens.
 `README.md` is the user's account of it; the module docstrings are the
 mechanism.
 
-It is built from the vts lane, whose `beancount-paperless.md` tracker holds
-the decisions behind it and what is still open. Two ledgers run on it as an
-editable install, the vts lane's and the finances lane's, so what is in this
-working tree is what both load: it never sits broken between commits, and a
-change to what a ledger sees is told to the finances lane.
-
 ## Rules
 
 - **Invented data only.** Tests, examples and docs use made-up ledgers,
@@ -24,9 +18,9 @@ change to what a ledger sees is told to the finances lane.
   plugin never raises out of a ledger load.
 - **GPL-2.0-or-later**, because a plugin runs inside Beancount, which is
   GPL-2.0-only. Do not change it.
-- **No remote yet.** Creating the GitHub repository, publishing to PyPI and
-  cutting any release are Tyler's. Commit straight to `main`; Conventional
-  Commits.
+- **Changes arrive by pull request.** `main` takes a squash merge only, and
+  the pull request's title is its commit: a Conventional Commit. Releases,
+  and publishing to PyPI, are the maintainer's.
 
 ## Working on it
 
