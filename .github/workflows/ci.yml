@@ -15,11 +15,48 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@v10.3.3
       - run: uv run --locked ruff check
+
+  # A workflow names each action by its release tag, and actions.lock records
+  # the commit that tag named when it was locked, which is what the
+  # repository's Actions settings require. A workflow or an action left out of
+  # the lockfile does not start, and its run says nothing of why; this names
+  # what the lockfile is missing.
+  lockfile:
+    name: Every workflow and each action it runs are in actions.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # The tool is fetched on its own, not as a gh extension, and held to its
+      # digest: a release's file can be replaced under the same version. A
+      # bump changes both lines.
+      ACTIONS_LOCK_VERSION: "0.5.1"
+      ACTIONS_LOCK_SHA256: "94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up gh-actions-lock
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$tmp/gh-actions-lock" \
+            "https://github.com/github/gh-actions-lock/releases/download/v${ACTIONS_LOCK_VERSION}/linux-amd64"
+          echo "${ACTIONS_LOCK_SHA256}  $tmp/gh-actions-lock" | sha256sum -c -
+          sudo install -m 0755 "$tmp/gh-actions-lock" /usr/local/bin/gh-actions-lock
+          gh-actions-lock --version
+      - name: gh actions-lock --verify
+        # Writes nothing. It asks GitHub whether each locked commit is still
+        # the one its tag named, with the job's token, which only reads.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh-actions-lock --verify
 
   test:
     runs-on: ubuntu-latest
@@ -30,10 +67,10 @@ jobs:
       matrix:
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: ${{ matrix.python }}
       - run: uv run --locked pytest
@@ -49,10 +86,10 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: "3.14"
       - run: uv run --locked pytest
@@ -73,8 +110,8 @@ jobs:
             run: uv run --isolated --upgrade pytest
     name: bounds (${{ matrix.name }})
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@v10.3.3
       - run: ${{ matrix.run }}
