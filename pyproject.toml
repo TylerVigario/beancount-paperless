@@ -29,8 +29,10 @@ beancount-paperless = "beancount_paperless.cli:main"
 
 [dependency-groups]
 # Fava 1.31 is the first to resolve `document*` links on postings, and needs
-# Python 3.11; the Fava test is skipped where it is absent.
-dev = ["pytest>=8", "ruff>=0.6", "fava>=1.31; python_version >= '3.11'"]
+# Python 3.11. Below 3.11.5 it would pull in soupsieve 2.10, which has known
+# vulnerabilities; the fixed releases need 3.11.5. The Fava test is skipped
+# where Fava is absent.
+dev = ["pytest>=8", "ruff>=0.6", "fava>=1.31; python_full_version >= '3.11.5'"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
