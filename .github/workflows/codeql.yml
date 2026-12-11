@@ -1,0 +1,74 @@
+name: CodeQL
+
+# Static analysis of the package and of the workflows.
+#
+#   python    src/ and tests/. The package holds a Paperless token, follows no
+#             redirect with it, and writes downloads under a folder the ledger
+#             names.
+#   actions   the workflows, which run holding this repository's token.
+#
+# Not seen: the shell inside a run: block. CodeQL has no shell extractor; for
+# the workflows it reads only what reaches a run: block, not what the shell does
+# with it.
+
+on:
+  # No paths filter on push. CodeQL compares each analysis with the previous
+  # commit's, and a skipped commit reads as a missing analysis.
+  push:
+    branches: [main]
+  # No paths filter here either. The results gate the merge, and a pull request
+  # waits forever on a result from a run that a filter skipped.
+  pull_request:
+  schedule:
+    # Weekly, because the queries change and unchanged code is checked against
+    # rules that did not exist when it was written.
+    - cron: "41 6 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  # Only a pull request cancels an earlier run. A cancelled run on main is a
+  # commit with no analysis.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    # A repository this size is analysed in minutes. A hung upload should fail
+    # rather than hold a runner for six hours.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The upload of results is refused without it. `actions: read` is needed
+      # only in a private repository.
+      security-events: write
+    strategy:
+      # One language failing must not cancel the other's analysis.
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Nothing after checkout uses git's credentials; CodeQL is given its
+          # token.
+          persist-credentials: false
+
+      - name: Initialise CodeQL
+        uses: github/codeql-action/init@v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          # Both extractors read the source; neither needs a build.
+          build-mode: none
+          # The default suite leaves out the query that finds a script
+          # injection in a workflow run by a pull request or a push, rated
+          # medium; security-extended includes it.
+          queries: security-extended
+
+      - name: Analyse
+        uses: github/codeql-action/analyze@v4.39.5
+        with:
+          category: /language:${{ matrix.language }}

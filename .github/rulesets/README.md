@@ -52,6 +52,13 @@ the one string a convention has to hold. A merge commit adds a second parent
 to a history that stays linear anyway. A rebase replays the branch's commits as
 they are, and nothing that checked the title has seen them.
 
+**Code scanning stops a merge.** CodeQL's findings on a pull request are a
+rule enforced at merge, not alerts someone may leave open. The security
+threshold is medium: CodeQL rates a script injection in a workflow run by a
+pull request or a push as medium, so a threshold of high would merge one, and
+CodeQL's own check passes with it open. Any other finding stops a merge at
+error.
+
 `require_extra_approval_for_unattributed_changes` is written as `true`, the
 value GitHub holds on the maintainer's other repositories. GitHub's REST
 reference does not document it.
