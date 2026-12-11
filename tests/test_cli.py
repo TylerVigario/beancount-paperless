@@ -358,14 +358,14 @@ def test_a_redirect_is_named_and_not_followed(setup, paperless, capsys):
 
     server, url = serve(Elsewhere)
     try:
-        paperless.redirect = url
+        paperless.redirect = f"{url}/api/documents/1/"
         assert main(["check", str(setup())]) == 2
     finally:
         server.shutdown()
         server.server_close()
     assert seen == []
     err = capsys.readouterr().err
-    assert f"Paperless redirects to '{url}/api/documents/" in err
+    assert f"Paperless redirects to '{url}/api/documents/1/'" in err
     assert "token" not in err
 
 

@@ -31,7 +31,7 @@ class FakePaperless:
         self.requests: list[str] = []
         self.headers: list[dict] = []
         self.v2 = False
-        self.redirect: str | None = None
+        self.redirect: str | None = None  # where every request is redirected
 
     def add(self, doc: int, body: bytes, title: str = "Receipt",
             created: str = "2026-03-07", filename: str = "receipt.pdf",
@@ -87,7 +87,7 @@ def _handler(fake: FakePaperless):
             fake.headers.append(dict(self.headers))
             if fake.redirect:
                 self.send_response(302)
-                self.send_header("Location", fake.redirect + self.path)
+                self.send_header("Location", fake.redirect)
                 self.end_headers()
                 return
             if self.headers.get("Authorization") != f"Token {TOKEN}":
