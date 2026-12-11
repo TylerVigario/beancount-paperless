@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "17 6 * * 1"  # weekly, against the newest Beancount and Fava
+    - cron: "17 6 * * 1"  # weekly, against the newest Beancount and Fava a week old
 
 permissions: {}
 
@@ -95,7 +95,7 @@ jobs:
       - run: uv run --locked pytest
 
   # The oldest Beancount the package says it supports, and the newest of
-  # everything: the lock file pins neither.
+  # everything a week old: the lock file pins neither.
   bounds:
     runs-on: ubuntu-latest
     permissions:
@@ -104,9 +104,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # On the oldest Python, the one every Beancount 3 release has wheels
+          # for. Nothing is built from source here, and on a newer Python the
+          # oldest releases have no wheel.
           - name: lowest
+            python: "3.10"
             run: uv run --isolated --resolution lowest-direct --no-dev --with "pytest>=8" pytest
           - name: newest
+            python: "3.14"
             run: uv run --isolated --upgrade pytest
     name: bounds (${{ matrix.name }})
     steps:
@@ -114,4 +119,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: ${{ matrix.python }}
       - run: ${{ matrix.run }}
