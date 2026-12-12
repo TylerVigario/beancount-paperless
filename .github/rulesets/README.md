@@ -59,13 +59,19 @@ pull request or a push as medium, so a threshold of high would merge one, and
 CodeQL's own check passes with it open. Any other finding stops a merge at
 error.
 
-**The title must be a Conventional Commit.** `required_status_checks`
-requires `Validate PR title`, the job in `commit-convention.yml` that checks
-it. A context is the job's `name:`, so renaming the job means changing this
-file with it. `Lint main`, the same workflow's check of what lands, is not
-required and must never be: it runs only on a push to `main`, so a pull
-request would wait for it forever. `strict_required_status_checks_policy` is
-`false`, since a title does not depend on what `main` holds.
+**Two checks must pass.** `required_status_checks` requires each by its
+job's `name:`, so renaming either job means changing this file with it:
+
+- `Validate PR title`, in `commit-convention.yml`: the title, which becomes
+  the commit, is a Conventional Commit.
+- `Every known vulnerability in uv.lock is fixed or set aside`, in `ci.yml`:
+  any advisory against a locked package fails it, whatever its severity,
+  unless `.github/audit.toml` sets it aside with a reason and a date.
+
+`Lint main`, the check of what lands, is not required and must never be: it
+runs only on a push to `main`, so a pull request would wait for it forever.
+`strict_required_status_checks_policy` is `false`, since neither check's
+result depends on what else has merged to `main` since it ran.
 
 `require_extra_approval_for_unattributed_changes` is written as `true`, the
 value GitHub holds on the maintainer's other repositories. GitHub's REST
