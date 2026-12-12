@@ -40,6 +40,18 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         # On stdin, so a title starting with `-` can't be read as an option.
         run: printf '%s\n' "$TITLE" | cog verify --file -
+      - name: Probe
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set +e
+          git fetch -q --deepen=12 origin
+          cog check "$BASE~6..$BASE"; echo "range exit=$?"
+          git log --format=%s "$BASE~6..$BASE"
+          h=$(mktemp -d); d=$(mktemp -d); cd "$d" && git init -q
+          printf 'feat: x\n' | HOME="$h" XDG_CONFIG_HOME="$h" GIT_CONFIG_NOSYSTEM=1 cog verify --file -; echo "no-identity exit=$?"
+          git config --local user.name probe; git config --local user.email probe@example.invalid
+          printf 'feat: x\n' | HOME="$h" XDG_CONFIG_HOME="$h" GIT_CONFIG_NOSYSTEM=1 cog verify --file -; echo "with-identity exit=$?"
 
   main:
     name: Lint main
