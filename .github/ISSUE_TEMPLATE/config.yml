@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A vulnerability
+    url: https://github.com/TylerVigario/beancount-paperless/security/advisories/new
+    about: Report it privately, as the security policy says, not in an issue.
+  - name: How to use beancount-paperless
+    url: https://github.com/TylerVigario/beancount-paperless#readme
+    about: Installing it, citing documents, link and copy mode, and every setting are in the README.

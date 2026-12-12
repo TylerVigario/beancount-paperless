@@ -1,0 +1,73 @@
+name: Something goes wrong
+description: An error that shouldn't be there, a command that fails, or something that doesn't do what the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Say what goes wrong, and give the smallest ledger that shows it. Use an invented
+        ledger, never a real one, and leave out your Paperless address and token. A flaw
+        that could leak a token or a document isn't reported here: see the
+        [security policy](https://github.com/TylerVigario/beancount-paperless/security/policy).
+  - type: input
+    id: version
+    attributes:
+      label: beancount-paperless version
+      description: What `pip show beancount-paperless` prints as its version, or the commit.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: beancount
+    attributes:
+      label: Beancount and Fava versions
+      description: Fava only if you use it.
+      placeholder: Beancount 3.2.3, Fava 1.31
+    validations:
+      required: true
+  - type: input
+    id: paperless
+    attributes:
+      label: Paperless-ngx version
+      placeholder: "3.4.2"
+  - type: input
+    id: system
+    attributes:
+      label: Python and operating system
+      placeholder: Python 3.14, Fedora 44
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Link mode, only a url
+        - Copy mode, with a cache
+        - Copy mode, linking to Paperless's originals
+        - It isn't about a mode
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The error as Beancount or Fava shows it, or what the command printed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: And where the README says so, if it does.
+    validations:
+      required: true
+  - type: textarea
+    id: ledger
+    attributes:
+      label: A ledger that shows it
+      description: The smallest invented one, with its plugin line.
+      render: text
+  - type: textarea
+    id: command
+    attributes:
+      label: The command, and what it printed
+      render: shell

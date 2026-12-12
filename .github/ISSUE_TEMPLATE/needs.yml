@@ -1,0 +1,22 @@
+name: A ledger needs something it lacks
+description: Something your ledger needs from Paperless that beancount-paperless doesn't do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start from the ledger and what it needs. Nothing here writes to Paperless; a request
+        that would is welcome, but it's a decision to make first, not a default.
+  - type: textarea
+    id: needs
+    attributes:
+      label: What your ledger needs
+      description: And what you do instead now.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An example
+      description: An invented ledger, or what you'd like to write in one.
+      render: text
