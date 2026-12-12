@@ -53,7 +53,8 @@ is in `tests/conftest.py`.
 - **The title is a [Conventional Commit](https://www.conventionalcommits.org/)**:
   `feat`, `fix`, `docs`, `test`, `ci`, `refactor` or `chore`, then what is true
   once it lands. Pull requests are squash-merged, and the title becomes the
-  commit message.
+  commit message. A required check refuses any other title, and runs again
+  when you edit it.
 - **The description says what changed and how it was tested**, and closes the
   issue it fixes, for example `Closes #12`.
 - **When behaviour changes, update the README in the same pull request.**
