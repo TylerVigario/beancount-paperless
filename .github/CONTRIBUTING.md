@@ -1,0 +1,82 @@
+# Contributing to beancount-paperless
+
+This guide is for changing beancount-paperless. Using it is covered in the README.
+
+## Set up
+
+You need [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. In a clone:
+
+```sh
+uv sync
+```
+
+This installs the package in editable mode, along with pytest and ruff. Fava is
+installed too if your Python is 3.11.5 or newer; the one test that needs Fava is
+skipped without it.
+
+uv won't use any release less than a week old, and it won't build any dependency
+from source. Both settings are under `[tool.uv]` in `pyproject.toml`. If you
+need a release sooner, for example a security fix, add an
+`exclude-newer-package` entry for that one package. Don't turn the wait off.
+
+## Test a change
+
+```sh
+uv run pytest
+uv run ruff check
+```
+
+CI runs the tests on Python 3.10 to 3.14 on Linux, and on the newest Python on
+macOS and Windows. It also tests both ends of what `pyproject.toml` allows: the
+oldest Beancount on Python 3.10, and the newest release of everything that is at
+least a week old. Each run's header shows which Beancount and Fava it tested.
+
+A fix comes with a test that fails without it. The tests' fake Paperless server
+is in `tests/conftest.py`.
+
+## What every change keeps
+
+- **Invented data only.** Tests, examples and docs use made-up ledgers, payees
+  and documents. Never use a real ledger, a real Paperless address or a real
+  document title.
+- **Read-only toward Paperless.** Nothing here writes to Paperless. If a
+  feature would need to, open an issue first so it can be decided.
+- **The token is never printed, logged or written to disk.** A test checks
+  this.
+- **Errors, never crashes.** A wrong citation is an error on its entry. The
+  plugin never raises out of a ledger load.
+
+## Shape a pull request
+
+- **One concern per pull request.** A fix and its test go together. An
+  unrelated tidy-up goes in its own pull request.
+- **The title is a [Conventional Commit](https://www.conventionalcommits.org/)**:
+  `feat`, `fix`, `docs`, `test`, `ci`, `refactor` or `chore`, then what is true
+  once it lands. Pull requests are squash-merged, and the title becomes the
+  commit message.
+- **The description says what changed and how it was tested**, and closes the
+  issue it fixes, for example `Closes #12`.
+- **When behaviour changes, update the README in the same pull request.**
+
+## Workflows
+
+Workflows name each action by its release tag. `.github/workflows/actions.lock`
+records the commit each tag pointed to, and the repository only runs actions
+listed there. If you add or edit a workflow, or a `uses:` line in one, run
+[`gh actions-lock`](https://github.com/github/gh-actions-lock) in the same
+change. Never edit the lockfile by hand. CI's `gh actions-lock --verify` names
+anything missing.
+
+The uv version is set once, on the `&uv` line in `.github/workflows/ci.yml`. It
+must be a version setup-uv has a checksum for, or every job fails.
+
+## Dependencies
+
+Dependabot proposes updates to uv packages and to actions once a month, once
+they are at least a week old, or two weeks for a new major version of a uv
+package. To change a dependency yourself, edit
+`pyproject.toml` and run `uv lock`. Never edit `uv.lock` by hand.
+
+## Releases
+
+Releases, and publishing to PyPI, are done by the maintainer.

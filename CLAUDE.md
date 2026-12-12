@@ -28,3 +28,6 @@ mechanism.
 uv run pytest
 uv run ruff check
 ```
+
+`.github/CONTRIBUTING.md` tells a contributor how to set up, test and shape a
+change. A change to any of those updates it in the same pull request.
