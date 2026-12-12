@@ -78,6 +78,12 @@ they are at least a week old, or two weeks for a new major version of a uv
 package. To change a dependency yourself, edit
 `pyproject.toml` and run `uv lock`. Never edit `uv.lock` by hand.
 
+Any known vulnerability in a locked package fails a required check, whatever
+its severity. Run the same audit with `uv run --no-project .github/audit.py`.
+Fix it by moving to a fixed release. If the affected code isn't reached here,
+it can instead be set aside in `.github/audit.toml`, with the reason and a date
+no more than three months out; that file says how.
+
 ## Releases
 
 Releases, and publishing to PyPI, are done by the maintainer.
