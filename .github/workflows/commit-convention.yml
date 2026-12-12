@@ -1,0 +1,76 @@
+name: Commit convention
+
+# The convention is checked at both ends: the pull request's title, which
+# becomes the commit, and the commit that lands on main.
+#
+# Both, because squash merging only pre-fills the commit with the title.
+# Whoever merges can edit it in the merge dialog, and the merge API takes a
+# commit title of its own, so the string checked and the string that lands can
+# differ, and nothing runs between them.
+#
+# "Validate PR title" is required by main-protection and can stop a merge.
+# "Lint main" only reports, and must never be required: it cannot run on a pull
+# request, so a pull request would wait forever for it.
+
+on:
+  pull_request:
+    # `edited` runs it again when the title changes, so fixing a title is enough.
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  validate:
+    name: Validate PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up cocogitto
+        run: sh .github/setup-cog.sh
+      - name: Verify the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        # On stdin, so a title starting with `-` can't be read as an option.
+        run: printf '%s\n' "$TITLE" | cog verify --file -
+
+  main:
+    name: Lint main
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # Every commit the push brought, not only the last.
+          fetch-depth: 0
+      - name: Set up cocogitto
+        run: sh .github/setup-cog.sh
+      - name: Check every commit that landed
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          # The range means nothing if `before` is all zeros, is gone, or is no
+          # longer an ancestor of `after`, as after a force-push; that last one
+          # would check every commit the two tips don't share. Then only the
+          # head commit is checked.
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+             || ! git merge-base --is-ancestor "$BEFORE" "$AFTER" 2>/dev/null; then
+            echo "no range to check; checking the head commit only"
+            git log -1 --pretty=%B | cog verify --file -
+          else
+            cog check "$BEFORE..$AFTER"
+          fi
