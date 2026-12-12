@@ -13,8 +13,3 @@
 # id = "GHSA-xxxx-xxxx-xxxx"
 # reason = "Installed only to run the tests, which never load the affected module."
 # until = 2027-03-01
-
-[[set-aside]]
-id = "GHSA-2222-2222-2222"
-reason = "A probe: a made-up advisory whose date has passed."
-until = 2026-12-10
