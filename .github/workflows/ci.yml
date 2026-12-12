@@ -24,7 +24,7 @@ jobs:
           # one the action holds no checksum for. Held instead to a release a
           # week old that the action lists, and require-checksums fails a job
           # given one it does not. A bump edits this line.
-          version: &uv "0.13.12"
+          version: &uv "0.13.14"
           require-checksums: true
       - run: uv run --locked ruff check
 
