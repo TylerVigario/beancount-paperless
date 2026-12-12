@@ -1,0 +1,37 @@
+# Dependabot, for the two things here that move without anyone editing this
+# repository: the Python packages in uv.lock, and the actions the workflows
+# name. An action's update rewrites its tag and the commit actions.lock records
+# for it in the same pull request.
+#
+# Each holds a new version a week before proposing it, as uv does
+# (pyproject.toml), and the uv entry holds a major two, being the update most
+# likely to need reading. GitHub Actions takes no key but `default-days`, and a
+# key an ecosystem refuses fails the whole file, so its entry carries the week
+# alone. A security update is never held.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    commit-message:
+      # The title is the squash commit, so it is a Conventional Commit.
+      prefix: chore
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      # CodeQL's init and analyze must be the same version: analyze refuses a
+      # configuration init wrote at another. Bumped apart, neither could merge.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"

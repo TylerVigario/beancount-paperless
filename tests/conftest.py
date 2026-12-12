@@ -15,12 +15,24 @@ import hashlib
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
 TOKEN = "test-token"
+
+
+def pytest_report_header():
+    """Name the Beancount and Fava a run tested, since CI's bounds resolve them."""
+    found = []
+    for name in ("beancount", "fava"):
+        try:
+            found.append(f"{name} {version(name)}")
+        except PackageNotFoundError:
+            found.append(f"{name} absent")
+    return ", ".join(found)
 
 
 class FakePaperless:
