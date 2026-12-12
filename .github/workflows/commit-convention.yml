@@ -40,17 +40,6 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         # On stdin, so a title starting with `-` can't be read as an option.
         run: printf '%s\n' "$TITLE" | cog verify --file -
-      - name: Probe
-        run: |
-          set +e
-          d=$(mktemp -d); cd "$d" && git init -q -b main
-          git config --local user.name probe; git config --local user.email probe@example.invalid
-          git commit -q --allow-empty -m "feat: first"; a=$(git rev-parse HEAD)
-          git commit -q --allow-empty -m "fix: second"
-          git commit -q --allow-empty -m "Third, with no type"
-          git commit -q --allow-empty -m "docs: fourth"
-          cog check "$a..HEAD"; echo "bad-range exit=$?"
-          cog check "$a..HEAD~2"; echo "good-range exit=$?"
 
   main:
     name: Lint main
