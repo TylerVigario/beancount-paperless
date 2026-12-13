@@ -39,8 +39,9 @@ def paperless_id(value: Any) -> int | None:
     written, `42.0` is not bare, and True would otherwise read as document 1."""
     if isinstance(value, bool):
         return None
-    if isinstance(value, Decimal) and (not value.is_finite()
-                                       or value.as_tuple().exponent != 0):
+    if isinstance(value, Decimal) and (
+        not value.is_finite() or value.as_tuple().exponent != 0
+    ):
         return None
     try:
         n = int(value)
@@ -90,8 +91,9 @@ def citations(entries: list) -> list[Citation]:
         for posting in getattr(entry, "postings", None) or []:
             for key, value in (posting.meta or {}).items():
                 if KEY.match(key):
-                    out.append(Citation(i, entry, posting, key, value,
-                                        paperless_id(value)))
+                    out.append(
+                        Citation(i, entry, posting, key, value, paperless_id(value))
+                    )
     return out
 
 
@@ -102,8 +104,7 @@ def registrations(entries: list) -> list[Registration]:
             continue
         values = entry.values or []
         value = values[0].value if values else None
-        account = next((v.value for v in values[1:]
-                        if v.dtype == ACCOUNT_TYPE), None)
+        account = next((v.value for v in values[1:] if v.dtype == ACCOUNT_TYPE), None)
         out.append(Registration(i, entry, value, paperless_id(value), account))
     return out
 
@@ -114,16 +115,22 @@ def near_misses(entries: list) -> list[tuple[Any, str]]:
     for entry in entries:
         metas = [getattr(entry, "meta", None) or {}]
         metas += [p.meta or {} for p in getattr(entry, "postings", None) or []]
-        out += [(entry, key) for meta in metas for key in meta
-                if NEAR_MISS.match(key) and not KEY.match(key)]
+        out += [
+            (entry, key)
+            for meta in metas
+            for key in meta
+            if NEAR_MISS.match(key) and not KEY.match(key)
+        ]
     return out
 
 
 def accounted(entries: list) -> tuple[set[int], set[int]]:
     """The documents the ledger cites, and those it registers as uncited, by
     well-formed IDs."""
-    return ({c.doc for c in citations(entries) if c.doc is not None},
-            {r.doc for r in registrations(entries) if r.doc is not None})
+    return (
+        {c.doc for c in citations(entries) if c.doc is not None},
+        {r.doc for r in registrations(entries) if r.doc is not None},
+    )
 
 
 def cited_ids(entries: list) -> set[int]:

@@ -59,7 +59,8 @@ TOKEN_ENV = "BEANCOUNT_PAPERLESS_TOKEN"
 LOCK_HEADER = (
     "# Paperless documents this ledger cites or registers: ID, the version\n"
     "# cited, and the checksum of its file. Written by `beancount-paperless\n"
-    "# lock`; never by hand.\n")
+    "# lock`; never by hand.\n"
+)
 # What a Paperless answer not shaped as Paperless's raises when it is read.
 UNEXPECTED = (KeyError, TypeError, AttributeError, ValueError)
 
@@ -73,8 +74,9 @@ def hides_citations(error) -> bool:
     did not load, text that did not parse, a citation written wrong, or an
     entry Beancount could not book, which it drops, citations and all. Others,
     such as a failed balance assertion, leave the citations whole."""
-    return (isinstance(error, (LoadError, ParserError, ParserSyntaxError, PaperlessError))
-            or type(error).__module__.startswith("beancount.parser.booking"))
+    return isinstance(
+        error, (LoadError, ParserError, ParserSyntaxError, PaperlessError)
+    ) or type(error).__module__.startswith("beancount.parser.booking")
 
 
 def ledger(path: str) -> tuple[list, Config, Path]:
@@ -86,10 +88,13 @@ def ledger(path: str) -> tuple[list, Config, Path]:
     if blocking:
         for e in blocking:
             where = e.source or {}
-            print(f"{where.get('filename', '?')}:{where.get('lineno', '?')}: "
-                  f"{e.message}", file=sys.stderr)
-        raise Failure("the ledger has errors that may hide what it cites; "
-                      "fix those first")
+            print(
+                f"{where.get('filename', '?')}:{where.get('lineno', '?')}: {e.message}",
+                file=sys.stderr,
+            )
+        raise Failure(
+            "the ledger has errors that may hide what it cites; fix those first"
+        )
     try:
         return entries, from_options(options_map), filename
     except ConfigError as exc:
@@ -104,12 +109,15 @@ def client(cfg: Config) -> Paperless:
         try:
             token = cfg.token_file.read_text(encoding="utf-8").strip()
         except OSError as exc:
-            raise Failure(f"cannot read token_file {cfg.token_file}: {exc.strerror}") from None
+            raise Failure(
+                f"cannot read token_file {cfg.token_file}: {exc.strerror}"
+            ) from None
         except UnicodeDecodeError:
             raise Failure(f"token_file {cfg.token_file} is not UTF-8 text") from None
     if not token:
-        raise Failure(f"no Paperless API token: set {TOKEN_ENV} or the plugin "
-                      f"line's 'token_file'")
+        raise Failure(
+            f"no Paperless API token: set {TOKEN_ENV} or the plugin line's 'token_file'"
+        )
     paperless = Paperless(cfg.url, token)
     try:
         paperless.probe()
@@ -156,7 +164,9 @@ def extension(meta: dict) -> str:
 def _links_to(link: Path, source: Path) -> bool:
     """Whether link is a symbolic link to source. Windows reads a link back
     with the prefix it stores it under, which names the same path."""
-    return link.is_symlink() and Path(os.readlink(link).removeprefix("\\\\?\\")) == source
+    return (
+        link.is_symlink() and Path(os.readlink(link).removeprefix("\\\\?\\")) == source
+    )
 
 
 def _link(folder: Path, name: str, source: Path) -> None:
@@ -192,8 +202,11 @@ def fetch(paperless: Paperless, cfg: Config, doc: int, tally: dict) -> dict:
         else:
             _link(cfg.cache, name, source)
             tally["linked"] += 1
-    elif (target.is_file() and not target.is_symlink()
-          and digest(target.read_bytes(), algo) == checksum):
+    elif (
+        target.is_file()
+        and not target.is_symlink()
+        and digest(target.read_bytes(), algo) == checksum
+    ):
         tally["unchanged"] += 1
     else:
         body = paperless.download(doc, original=not archive)
@@ -201,8 +214,12 @@ def fetch(paperless: Paperless, cfg: Config, doc: int, tally: dict) -> dict:
             raise ApiError("the download does not match Paperless's checksum")
         cache_.write(cfg.cache, name, body)
         tally["fetched"] += 1
-    return {"title": info.get("title"), "created": str(info.get("created") or "")[:10],
-            "file": name, "checksum": checksum}
+    return {
+        "title": info.get("title"),
+        "created": str(info.get("created") or "")[:10],
+        "file": name,
+        "checksum": checksum,
+    }
 
 
 def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) -> int:
@@ -212,9 +229,11 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
         raise Failure(f"'cache' is not a folder: {cfg.cache}")
     foreign = cache_.foreign(cfg.cache)
     if foreign:
-        raise Failure(f"{cfg.cache} holds files but no {cache_.INDEX} of a cache "
-                      f"({', '.join(foreign[:3])}{', …' if len(foreign) > 3 else ''}); "
-                      f"point 'cache' at a folder of its own")
+        raise Failure(
+            f"{cfg.cache} holds files but no {cache_.INDEX} of a cache "
+            f"({', '.join(foreign[:3])}{', …' if len(foreign) > 3 else ''}); "
+            f"point 'cache' at a folder of its own"
+        )
     old = cache_.load(cfg.cache)
     if old is None:  # a new cache: its index first, so the folder is known as one
         old = {}
@@ -231,7 +250,9 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
             except OSError as exc:
                 failed.append(f"Paperless {doc}: {type(exc).__name__}: {exc}")
             except UNEXPECTED as exc:
-                failed.append(f"Paperless {doc}: unexpected answer ({type(exc).__name__})")
+                failed.append(
+                    f"Paperless {doc}: unexpected answer ({type(exc).__name__})"
+                )
             if str(doc) in old:  # keep the copy it had, rather than none
                 documents[str(doc)] = old[str(doc)]
     except BaseException:
@@ -249,14 +270,21 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
         if path.is_symlink() or path.is_file():
             path.unlink()
             removed += 1
-    if cache_.save(cfg.cache, documents) or removed or tally["fetched"] or tally["linked"]:
+    if (
+        cache_.save(cfg.cache, documents)
+        or removed
+        or tally["fetched"]
+        or tally["linked"]
+    ):
         os.utime(ledger_file)
 
     for line in failed:
         print("FAIL", line, file=sys.stderr)
-    print(f"sync: {counted(entries)}; {tally['fetched']} fetched, "
-          f"{tally['linked']} linked, {tally['unchanged']} unchanged, "
-          f"{removed} removed, {len(failed)} failed")
+    print(
+        f"sync: {counted(entries)}; {tally['fetched']} fetched, "
+        f"{tally['linked']} linked, {tally['unchanged']} unchanged, "
+        f"{removed} removed, {len(failed)} failed"
+    )
     return 1 if failed else 0
 
 
@@ -285,8 +313,11 @@ def read_lock(path: Path) -> dict[int, tuple[int | None, str, str]]:
             name, hexdigest = checksum.split(":", 1)
             if algorithm(hexdigest) != name:
                 raise ValueError
-            row = (int(version) if version else None, checksum,
-                   fields[3] if len(fields) == 4 else "")
+            row = (
+                int(version) if version else None,
+                checksum,
+                fields[3] if len(fields) == 4 else "",
+            )
         except (ValueError, ApiError):
             raise Failure(f"{path}:{n}: not a lock row: {line[:60]!r}") from None
         if doc in rows:
@@ -335,17 +366,26 @@ def lock(entries: list, cfg: Config, paperless: Paperless, accept: list[int]) ->
             rows[doc] = have[doc]
     dropped = len(set(have) - cited)
     cfg.lock.parent.mkdir(parents=True, exist_ok=True)
-    cache_.write(cfg.lock.parent, cfg.lock.name, (LOCK_HEADER + "".join(
-        lock_row(doc, *row) for doc, row in sorted(rows.items()))).encode("utf-8"))
+    cache_.write(
+        cfg.lock.parent,
+        cfg.lock.name,
+        (
+            LOCK_HEADER
+            + "".join(lock_row(doc, *row) for doc, row in sorted(rows.items()))
+        ).encode("utf-8"),
+    )
     for line in failed:
         print("FAIL", line, file=sys.stderr)
-    print(f"lock: {counted(entries)}; {added} newly recorded, "
-          f"{dropped} no longer cited or registered, {len(failed)} failed")
+    print(
+        f"lock: {counted(entries)}; {added} newly recorded, "
+        f"{dropped} no longer cited or registered, {len(failed)} failed"
+    )
     return 1 if failed else 0
 
 
-def same_file(paperless: Paperless, doc: int, version: int | None, locked: str,
-              current: str) -> bool:
+def same_file(
+    paperless: Paperless, doc: int, version: int | None, locked: str, current: str
+) -> bool:
     """Whether the file Paperless holds now is the one the lock recorded.
 
     Paperless 3 recomputed every checksum as SHA-256, so a lock made before it
@@ -410,16 +450,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="beancount-paperless",
         description="Fill the cache of, and prove, the Paperless documents a "
-                    "Beancount ledger cites.")
+        "Beancount ledger cites.",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, text in (("sync", "copy the cited documents into the cache"),
-                       ("lock", "record each cited document's version and checksum"),
-                       ("check", "prove each cited document is unchanged")):
+    for name, text in (
+        ("sync", "copy the cited documents into the cache"),
+        ("lock", "record each cited document's version and checksum"),
+        ("check", "prove each cited document is unchanged"),
+    ):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("ledger")
         if name == "lock":
-            sub.add_argument("--accept", type=int, action="append", default=[],
-                             metavar="ID", help="record this ID again")
+            sub.add_argument(
+                "--accept",
+                type=int,
+                action="append",
+                default=[],
+                metavar="ID",
+                help="record this ID again",
+            )
     args = parser.parse_args(argv)
     try:
         entries, cfg, ledger_file = ledger(args.ledger)

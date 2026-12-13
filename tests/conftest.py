@@ -45,17 +45,42 @@ class FakePaperless:
         self.v2 = False
         self.redirect: str | None = None  # where every request is redirected
 
-    def add(self, doc: int, body: bytes, title: str = "Receipt",
-            created: str = "2026-03-07", filename: str = "receipt.pdf",
-            archive: bytes | None = None) -> None:
-        self.documents[doc] = {"title": title, "created": created, "versions": [
-            {"id": doc, "original": body, "archive": archive, "filename": filename,
-             "checksum": None, "media": True}]}
+    def add(
+        self,
+        doc: int,
+        body: bytes,
+        title: str = "Receipt",
+        created: str = "2026-03-07",
+        filename: str = "receipt.pdf",
+        archive: bytes | None = None,
+    ) -> None:
+        self.documents[doc] = {
+            "title": title,
+            "created": created,
+            "versions": [
+                {
+                    "id": doc,
+                    "original": body,
+                    "archive": archive,
+                    "filename": filename,
+                    "checksum": None,
+                    "media": True,
+                }
+            ],
+        }
 
     def add_version(self, doc: int, vid: int, body: bytes) -> None:
-        self.documents[doc]["versions"].insert(0, {
-            "id": vid, "original": body, "archive": None, "checksum": None,
-            "filename": self.documents[doc]["versions"][0]["filename"], "media": True})
+        self.documents[doc]["versions"].insert(
+            0,
+            {
+                "id": vid,
+                "original": body,
+                "archive": None,
+                "checksum": None,
+                "filename": self.documents[doc]["versions"][0]["filename"],
+                "media": True,
+            },
+        )
 
     def checksum(self, body: bytes) -> str:
         return (hashlib.md5 if self.v2 else hashlib.sha256)(body).hexdigest()
@@ -70,13 +95,18 @@ class FakePaperless:
     def metadata(self, v: dict) -> dict:
         archive = v["archive"]
         media = v["media"]  # True for the usual name, False for none, or a name
-        return {"original_checksum": v["checksum"] or self.checksum(v["original"]),
-                "original_filename": v["filename"],
-                "original_mime_type": "application/pdf",
-                "media_filename": media if isinstance(media, str)
-                else f"{v['id']:07d}{Path(v['filename']).suffix}" if media else None,
-                "has_archive_version": archive is not None,
-                "archive_checksum": self.checksum(archive) if archive else None}
+        return {
+            "original_checksum": v["checksum"] or self.checksum(v["original"]),
+            "original_filename": v["filename"],
+            "original_mime_type": "application/pdf",
+            "media_filename": media
+            if isinstance(media, str)
+            else f"{v['id']:07d}{Path(v['filename']).suffix}"
+            if media
+            else None,
+            "has_archive_version": archive is not None,
+            "archive_checksum": self.checksum(archive) if archive else None,
+        }
 
 
 def _handler(fake: FakePaperless):
@@ -109,7 +139,11 @@ def _handler(fake: FakePaperless):
             parts = [p for p in url.path.split("/") if p]
             if parts == ["api", "documents"]:
                 return self._json({"count": len(fake.documents), "results": []})
-            if len(parts) < 3 or parts[:2] != ["api", "documents"] or not parts[2].isdigit():
+            if (
+                len(parts) < 3
+                or parts[:2] != ["api", "documents"]
+                or not parts[2].isdigit()
+            ):
                 return self._send(404)
             pk, rest = int(parts[2]), parts[3:]
             found = fake.version(pk)
@@ -118,12 +152,20 @@ def _handler(fake: FakePaperless):
             doc, v = found
             d = fake.documents[doc]
             if not rest:
-                if pk != doc or doc in fake.forbidden:  # roots only, and only visible ones
+                if (
+                    pk != doc or doc in fake.forbidden
+                ):  # roots only, and only visible ones
                     return self._send(404)
                 body = {"id": doc, "title": d["title"], "created": d["created"]}
                 if not fake.v2:
-                    body["versions"] = [{"id": x["id"], "checksum": fake.metadata(x)["original_checksum"],
-                                         "is_root": x["id"] == doc} for x in d["versions"]]
+                    body["versions"] = [
+                        {
+                            "id": x["id"],
+                            "checksum": fake.metadata(x)["original_checksum"],
+                            "is_root": x["id"] == doc,
+                        }
+                        for x in d["versions"]
+                    ]
                 return self._json(body)
             if doc in fake.forbidden:
                 return self._send(403, b"Insufficient permissions")
@@ -142,7 +184,9 @@ def _handler(fake: FakePaperless):
                 if doc in fake.lost:
                     return self._send(404)
                 original = query.get("original") == ["true"]
-                body = v["original"] if original or v["archive"] is None else v["archive"]
+                body = (
+                    v["original"] if original or v["archive"] is None else v["archive"]
+                )
                 return self._send(200, body, "application/octet-stream")
             return self._send(404)
 
