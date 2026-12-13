@@ -8,6 +8,9 @@
 # likely to need reading. GitHub Actions takes no key but `default-days`, and a
 # key an ecosystem refuses fails the whole file, so its entry carries the week
 # alone. A security update is never held.
+#
+# The tools CI pins by hand are invisible to it; the Pins workflow reports
+# theirs.
 version: 2
 updates:
   - package-ecosystem: uv
