@@ -11,7 +11,9 @@ permissions: {}
 
 jobs:
   lint:
+    name: The code passes ruff check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -87,7 +89,9 @@ jobs:
       - run: uv run --no-project .github/audit.py
 
   test:
+    name: The tests pass on Python ${{ matrix.python }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
@@ -108,13 +112,20 @@ jobs:
   # The package says it runs on any system: the newest Python on each of the
   # others.
   systems:
+    # Named for the system, not the runner image, which moves.
+    name: The tests pass on ${{ matrix.system }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - os: macos-latest
+            system: macOS
+          - os: windows-latest
+            system: Windows
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -129,7 +140,9 @@ jobs:
   # The oldest Beancount the package says it supports, and the newest of
   # everything a week old: the lock file pins neither.
   bounds:
+    name: The tests pass with ${{ matrix.label }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
@@ -139,13 +152,12 @@ jobs:
           # On the oldest Python, the one every Beancount 3 release has wheels
           # for. Nothing is built from source here, and on a newer Python the
           # oldest releases have no wheel.
-          - name: lowest
+          - label: the oldest dependencies allowed
             python: "3.10"
             run: uv run --isolated --resolution lowest-direct --no-dev --with "pytest>=8" pytest
-          - name: newest
+          - label: the newest dependencies a week old
             python: "3.14"
             run: uv run --isolated --upgrade pytest
-    name: bounds (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v7.0.1
         with:

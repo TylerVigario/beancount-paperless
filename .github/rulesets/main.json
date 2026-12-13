@@ -42,7 +42,7 @@
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": false,
+        "strict_required_status_checks_policy": true,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
@@ -50,6 +50,45 @@
           },
           {
             "context": "Every known vulnerability in uv.lock is fixed or set aside"
+          },
+          {
+            "context": "Every workflow and each action it runs are in actions.lock"
+          },
+          {
+            "context": "The code passes ruff check"
+          },
+          {
+            "context": "The tests pass on Python 3.10"
+          },
+          {
+            "context": "The tests pass on Python 3.11"
+          },
+          {
+            "context": "The tests pass on Python 3.12"
+          },
+          {
+            "context": "The tests pass on Python 3.13"
+          },
+          {
+            "context": "The tests pass on Python 3.14"
+          },
+          {
+            "context": "The tests pass on macOS"
+          },
+          {
+            "context": "The tests pass on Windows"
+          },
+          {
+            "context": "The tests pass with the oldest dependencies allowed"
+          },
+          {
+            "context": "The tests pass with the newest dependencies a week old"
+          },
+          {
+            "context": "Analyze actions"
+          },
+          {
+            "context": "Analyze python"
           }
         ]
       }

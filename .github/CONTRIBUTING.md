@@ -68,6 +68,11 @@ listed there. If you add or edit a workflow, or a `uses:` line in one, run
 change. Never edit the lockfile by hand. CI's `gh actions-lock --verify` names
 anything missing.
 
+Every job that runs on a pull request is a required check, by its `name:`, and
+a pull request must be up to date with `main` to merge. A job added or renamed,
+or a matrix changed, changes `.github/rulesets/main.json` in the same pull
+request; `.github/rulesets/README.md` says how that is applied.
+
 The uv version is set once, on the `&uv` line in `.github/workflows/ci.yml`. It
 must be a version setup-uv has a checksum for, or every job fails.
 
