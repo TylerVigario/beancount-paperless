@@ -59,19 +59,34 @@ pull request or a push as medium, so a threshold of high would merge one, and
 CodeQL's own check passes with it open. Any other finding stops a merge at
 error.
 
-**Two checks must pass.** `required_status_checks` requires each by its
-job's `name:`, so renaming either job means changing this file with it:
+**Every job must pass.** `required_status_checks` requires each job that
+runs on a pull request, by its `name:`, so a red check names what failed:
 
-- `Validate PR title`, in `commit-convention.yml`: the title, which becomes
-  the commit, is a Conventional Commit.
-- `Every known vulnerability in uv.lock is fixed or set aside`, in `ci.yml`:
-  any advisory against a locked package fails it, whatever its severity,
-  unless `.github/audit.toml` sets it aside with a reason and a date.
+- `Validate PR title`: the title, which becomes the commit, is a
+  Conventional Commit.
+- `The code passes ruff check`, and the tests on each Python, on macOS and
+  Windows, and with the oldest and the newest dependencies.
+- `Every workflow and each action it runs are in actions.lock`.
+- `Every known vulnerability in uv.lock is fixed or set aside`: any advisory
+  against a locked package fails it, whatever its severity, unless
+  `.github/audit.toml` sets it aside with a reason and a date.
+- `Analyze actions` and `Analyze python`: CodeQL's analysis of the workflows
+  and of the Python finished. What it found is the `code_scanning` rule's.
+
+A matrix job's name carries a short label for its matrix value, never a
+runner image, which moves. Each combination is a context of its own, so
+adding a job, renaming one or changing a matrix means changing this file with
+it: relax the rule, merge the change, tighten it again, and read the applied
+ruleset back. A context that names no job holds every pull request until it
+is fixed; a job that no context names gates nothing.
 
 `Lint main`, the check of what lands, is not required and must never be: it
 runs only on a push to `main`, so a pull request would wait for it forever.
-`strict_required_status_checks_policy` is `false`, since neither check's
-result depends on what else has merged to `main` since it ran.
+
+**`strict_required_status_checks_policy: true`.** A pull request merges only
+once its checks have passed against the `main` it lands on. Two pull requests
+can each pass against an older `main` and fail together, so one that has
+fallen behind takes in the new commits and passes again first.
 
 `require_extra_approval_for_unattributed_changes` is written as `true`, the
 value GitHub holds on the maintainer's other repositories. GitHub's REST
