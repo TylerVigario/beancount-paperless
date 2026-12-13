@@ -1,0 +1,27 @@
+#!/bin/sh
+# Check a commit's message as CI checks a pull request's title, with cocogitto
+# at the version .github/setup-cog.sh pins.
+#
+# git runs it once `sh .github/setup.sh` has pointed git here. It is not a
+# gate; the title check is, and `git commit --no-verify` skips this.
+#
+# git's own messages pass: a merge's, and `fixup!`, `squash!` and `amend!`,
+# none of which a squash merge lands. Anything else outside the convention is
+# refused, `Revert "..."` among them, as the title check refuses it.
+set -eu
+version=$(sed -n 's/^COG_VERSION=//p' .github/setup-cog.sh)
+cog=$(git rev-parse --git-common-dir)/ci-tools/cocogitto-$version/cog
+if ! [ -x "$cog" ]; then
+    echo "commit-msg: this message went unchecked: cocogitto $version, which CI checks" \
+         "titles with, is not installed here (sh .github/setup.sh)" >&2
+    exit 0
+fi
+# The message as git records it: without git's comment lines, or a verbose
+# commit's diff below the scissors line. Quiet when it passes.
+if why=$(sed '/^. -\{24\} >8 -\{24\}$/,$d' "$1" | git stripspace --strip-comments \
+        | "$cog" verify --ignore-merge-commits --ignore-fixup-commits --file - 2>&1); then
+    exit 0
+fi
+printf '%s\n' "$why" >&2
+echo "commit-msg: refused, as CI's title check would refuse it as a pull request's title" >&2
+exit 1
