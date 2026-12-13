@@ -47,6 +47,9 @@
         "required_status_checks": [
           {
             "context": "Validate PR title"
+          },
+          {
+            "context": "Every known vulnerability in uv.lock is fixed or set aside"
           }
         ]
       }

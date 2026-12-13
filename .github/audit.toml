@@ -1,0 +1,15 @@
+# Known vulnerabilities set aside from the audit job, .github/audit.py.
+#
+# An advisory is set aside only when the code it affects isn't reached here:
+# installed only to develop, never loaded, or loaded but never given anything
+# an attacker controls. The reason says which, and why. Severity is no reason:
+# it rates the worst case for every project, not this one.
+#
+# `until` is at most three months out. After it the job fails on the entry
+# again, so the reason is read again rather than inherited. Dismiss the
+# advisory's Dependabot alert with the same reason.
+#
+# [[set-aside]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# reason = "Installed only to run the tests, which never load the affected module."
+# until = 2027-03-01

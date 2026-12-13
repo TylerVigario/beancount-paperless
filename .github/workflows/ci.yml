@@ -65,6 +65,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh-actions-lock --verify
 
+  # Every known vulnerability in a locked package fails this, whatever its
+  # severity, unless .github/audit.toml sets it aside with a reason and a date.
+  # It reads the whole lock, every group and every Python version, and the
+  # weekly run finds an advisory published since against a version locked.
+  audit:
+    name: Every known vulnerability in uv.lock is fixed or set aside
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: *uv
+          require-checksums: true
+          python-version: "3.14"
+      - run: uv run --no-project .github/audit.py
+
   test:
     runs-on: ubuntu-latest
     permissions:
