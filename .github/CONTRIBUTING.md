@@ -7,12 +7,24 @@ This guide is for changing beancount-paperless. Using it is covered in the READM
 You need [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. In a clone:
 
 ```sh
-uv sync
+sh .github/setup.sh
 ```
 
-This installs the package in editable mode, along with pytest and ruff. Fava is
-installed too if your Python is 3.11.5 or newer; the one test that needs Fava is
-skipped without it.
+This runs `uv sync`, which installs the package in editable mode along with
+pytest and ruff. Fava is installed too if your Python is 3.11.5 or newer; the
+one test that needs Fava is skipped without it.
+
+It also turns on two git hooks, for every worktree of the clone:
+
+- **pre-push** runs ruff and the tests before a push, with the same commands
+  CI runs.
+- **commit-msg** checks each commit message the way CI checks a pull request's
+  title, with the same version of [cocogitto](https://docs.cocogitto.io/). The
+  setup installs it in the clone's git directory. It is pinned for Linux on
+  x86_64; elsewhere the hook tells you each message went unchecked.
+
+The hooks are a convenience, not a gate: CI is, and `--no-verify` skips them.
+Run the setup again when cocogitto's version in `.github/setup-cog.sh` changes.
 
 uv won't use any release less than a week old, and it won't build any dependency
 from source. Both settings are under `[tool.uv]` in `pyproject.toml`. If you
@@ -33,6 +45,9 @@ least a week old. Each run's header shows which Beancount and Fava it tested.
 
 A fix comes with a test that fails without it. The tests' fake Paperless server
 is in `tests/conftest.py`.
+
+If you change the commands a CI job runs, change `.github/hooks/pre-push` to
+match in the same pull request.
 
 ## What every change keeps
 
