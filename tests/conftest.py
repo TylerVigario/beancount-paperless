@@ -235,5 +235,3 @@ def write_ledger(tmp_path):
         return path
 
     return write
-
-PROBE=( 1 )
