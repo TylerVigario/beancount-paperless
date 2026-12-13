@@ -1,0 +1,47 @@
+name: Pins
+
+# The tools CI installs at a version pinned by hand: uv on the &uv line in
+# ci.yml, cocogitto in setup-cog.sh, and gh-actions-lock in ci.yml's lockfile
+# job. Dependabot can't see them, so nothing reports a new release.
+#
+# Each week .github/pins.sh compares every pin with its upstream's newest
+# release a week old and opens an issue for each release a pin is behind. It
+# keeps that issue's numbers current, closes it when the pin catches up or a
+# later release supersedes it, and leaves one closed by hand closed. The pins
+# themselves are unchanged: a bump is still an edit of the version, and its
+# digest where it has one, which CI proves before it can merge.
+#
+# The job fails only when the comparison couldn't run. A pin that is behind is
+# the issue's to report, not a red run's.
+
+on:
+  schedule:
+    # GitHub disables a public repository's scheduled workflows after 60 days
+    # without activity; re-enable from the Actions tab if it goes that quiet.
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pins
+  cancel-in-progress: false
+
+jobs:
+  pins:
+    name: Compare pins with their latest releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The issues it opens, edits and closes. Nothing else is written.
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare, and report each pin that is behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: sh .github/pins.sh --issues

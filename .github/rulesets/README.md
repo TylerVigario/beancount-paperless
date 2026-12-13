@@ -83,6 +83,8 @@ is fixed; a job that no context names gates nothing.
 
 `Lint main`, the check of what lands, is not required and must never be: it
 runs only on a push to `main`, so a pull request would wait for it forever.
+The Pins workflow's job is not required either: it runs weekly and by hand,
+never on a pull request.
 
 **`strict_required_status_checks_policy: true`.** A pull request merges only
 once its checks have passed against the `main` it lands on. Two pull requests

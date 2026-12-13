@@ -25,7 +25,8 @@ jobs:
           # uv itself, unpinned, would be its newest release, however new, and
           # one the action holds no checksum for. Held instead to a release a
           # week old that the action lists, and require-checksums fails a job
-          # given one it does not. A bump edits this line.
+          # given one it does not. A bump edits this line; the Pins workflow
+          # opens an issue when there is a newer release a week old.
           version: &uv "0.13.12"
           require-checksums: true
       - run: uv run --locked ruff check
@@ -60,7 +61,8 @@ jobs:
     env:
       # The tool is fetched on its own, not as a gh extension, and held to its
       # digest: a release's file can be replaced under the same version. A
-      # bump changes both lines.
+      # bump changes both lines; the Pins workflow opens an issue when there
+      # is a newer release a week old.
       ACTIONS_LOCK_VERSION: "0.5.1"
       ACTIONS_LOCK_SHA256: "94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a"
     steps:

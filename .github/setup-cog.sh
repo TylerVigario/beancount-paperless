@@ -5,8 +5,8 @@
 #   sh .github/setup-cog.sh <dir>    in a clone: into <dir>/cocogitto-<version>/, nothing else
 #
 # One file, so the version and its digest are pinned in one place for CI and
-# for the commit-msg hook. Dependabot doesn't see this pin: a bump edits both
-# lines below.
+# for the commit-msg hook. Dependabot doesn't see this pin, so the Pins
+# workflow reports a newer release. A bump edits both lines below.
 set -eu
 
 # Pinned by digest as well as version: a release's file can be replaced under

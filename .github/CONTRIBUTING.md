@@ -101,6 +101,13 @@ they are at least a week old, or two weeks for a new major version of a uv
 package. To change a dependency yourself, edit
 `pyproject.toml` and run `uv lock`. Never edit `uv.lock` by hand.
 
+Three tools CI installs are pinned by hand, where Dependabot can't see them:
+uv on the `&uv` line in `.github/workflows/ci.yml`, cocogitto in
+`.github/setup-cog.sh`, and gh-actions-lock in `ci.yml`'s lockfile job. Each
+week the Pins workflow opens an issue for each one that is behind its newest
+release a week old, and closes it once the pin catches up.
+`sh .github/pins.sh` prints the same comparison.
+
 Any known vulnerability in a locked package fails a required check, whatever
 its severity. Run the same audit with `uv run --no-project .github/audit.py`.
 Fix it by moving to a fixed release. If the affected code isn't reached here,

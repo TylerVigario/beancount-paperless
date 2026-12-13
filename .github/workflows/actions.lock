@@ -11,6 +11,8 @@ workflows:
         - 'github/codeql-action@v4.39.5'
     '.github/workflows/commit-convention.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/pins.yml':
+        - 'actions/checkout@v7.0.1'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
