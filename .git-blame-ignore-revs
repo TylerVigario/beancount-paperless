@@ -1,0 +1,7 @@
+# Commits that only reformatted code, which blame skips to show who wrote each
+# line. GitHub reads this file; locally, pass it to blame:
+#
+#   git blame --ignore-revs-file .git-blame-ignore-revs <file>
+
+# style: format the code as ruff does, and check it stays so (#16)
+130213d309f31553a7efc885068a1d16b9a9a86b
