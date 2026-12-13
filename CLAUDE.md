@@ -25,6 +25,7 @@ mechanism.
 ## Working on it
 
 ```sh
+sh .github/setup.sh   # once per clone: the environment and the git hooks
 uv run pytest
 uv run ruff check
 ```

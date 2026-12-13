@@ -1,0 +1,18 @@
+#!/bin/sh
+# Before a push, every check CI runs that needs nothing but this machine, by
+# the commands its jobs run: ruff, and the tests on this machine's Python.
+#
+# Left to CI: the lockfile check and the audit, which ask GitHub and the
+# advisory database; CodeQL; and the tests on other systems and Pythons, and at
+# the dependency bounds.
+#
+# git runs it once `sh .github/setup.sh` has pointed git here. It is not a
+# gate; CI is, and `git push --no-verify` skips this. A job whose commands
+# change changes this with it.
+set -eu
+if ! command -v uv >/dev/null 2>&1; then
+    echo "pre-push: uv is not installed, so ruff and the tests went unchecked" >&2
+    exit 0
+fi
+uv run --locked ruff check
+uv run --locked pytest
