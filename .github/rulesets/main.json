@@ -58,6 +58,9 @@
             "context": "The code passes ruff check"
           },
           {
+            "context": "The code is formatted as ruff formats it"
+          },
+          {
             "context": "The tests pass on Python 3.10"
           },
           {

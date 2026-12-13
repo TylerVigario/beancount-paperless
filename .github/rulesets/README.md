@@ -64,8 +64,9 @@ runs on a pull request, by its `name:`, so a red check names what failed:
 
 - `Validate PR title`: the title, which becomes the commit, is a
   Conventional Commit.
-- `The code passes ruff check`, and the tests on each Python, on macOS and
-  Windows, and with the oldest and the newest dependencies.
+- `The code passes ruff check`, `The code is formatted as ruff formats it`,
+  and the tests on each Python, on macOS and Windows, and with the oldest and
+  the newest dependencies.
 - `Every workflow and each action it runs are in actions.lock`.
 - `Every known vulnerability in uv.lock is fixed or set aside`: any advisory
   against a locked package fails it, whatever its severity, unless

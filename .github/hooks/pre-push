@@ -1,6 +1,7 @@
 #!/bin/sh
 # Before a push, every check CI runs that needs nothing but this machine, by
-# the commands its jobs run: ruff, and the tests on this machine's Python.
+# the commands its jobs run: ruff's lint and format checks, and the tests on
+# this machine's Python.
 #
 # Left to CI: the lockfile check and the audit, which ask GitHub and the
 # advisory database; CodeQL; and the tests on other systems and Pythons, and at
@@ -15,4 +16,5 @@ if ! command -v uv >/dev/null 2>&1; then
     exit 0
 fi
 uv run --locked ruff check
+uv run --locked ruff format --check
 uv run --locked pytest

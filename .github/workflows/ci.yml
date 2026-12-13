@@ -30,6 +30,22 @@ jobs:
           require-checksums: true
       - run: uv run --locked ruff check
 
+  format:
+    name: The code is formatted as ruff formats it
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: *uv
+          require-checksums: true
+      - run: uv run --locked ruff format --check
+
   # A workflow names each action by its release tag, and actions.lock records
   # the commit that tag named when it was locked, which is what the
   # repository's Actions settings require. A workflow or an action left out of
