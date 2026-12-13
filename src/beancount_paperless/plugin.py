@@ -76,8 +76,11 @@ def _source(meta: dict | None, fallback: str = "<beancount_paperless>") -> dict:
     return data.new_metadata(meta.get("filename", fallback), meta.get("lineno", 0))
 
 
-def account_for(citation: Citation, statement_accounts: set[str],
-                roots: tuple[str, ...] = ("Income", "Expenses")) -> str | None:
+def account_for(
+    citation: Citation,
+    statement_accounts: set[str],
+    roots: tuple[str, ...] = ("Income", "Expenses"),
+) -> str | None:
     """The account a cited document is shown under.
 
     A citation on a posting is that posting's. On a balance assertion, or any
@@ -105,31 +108,45 @@ def paperless(entries: list, options_map: dict, config: str | None = None):
     try:
         return _paperless(entries, options_map, config)
     except Exception as exc:  # noqa: BLE001 -- the promise is errors, never a crash
-        return entries, [PaperlessError(
-            _source({"filename": options_map.get("filename")}),
-            f"beancount_paperless failed ({type(exc).__name__}: {exc}); the "
-            f"ledger is loaded without it", None)]
+        return entries, [
+            PaperlessError(
+                _source({"filename": options_map.get("filename")}),
+                f"beancount_paperless failed ({type(exc).__name__}: {exc}); the "
+                f"ledger is loaded without it",
+                None,
+            )
+        ]
 
 
 def _paperless(entries: list, options_map: dict, config: str | None):
     try:
         cfg = parse(config, base_of(options_map))
     except ConfigError as exc:
-        return entries, [PaperlessError(
-            _source({"filename": options_map.get("filename")}), str(exc), None)]
+        return entries, [
+            PaperlessError(
+                _source({"filename": options_map.get("filename")}), str(exc), None
+            )
+        ]
 
     index = cache_.load(cfg.cache) if cfg.cache else None
     errors: list = []
     opens = {e.account: e.date for e in entries if isinstance(e, data.Open)}
-    roots = (options_map.get("name_income", "Income"),
-             options_map.get("name_expenses", "Expenses"))
+    roots = (
+        options_map.get("name_income", "Income"),
+        options_map.get("name_expenses", "Expenses"),
+    )
 
     def known(doc: int, meta: dict, entry) -> bool:
         if index is not None and str(doc) not in index:
-            errors.append(CacheError(
-                _source(meta), f"Paperless {doc} is not in the cache: the ID is "
-                f"wrong, or beancount-paperless sync has not run since it was "
-                f"cited", entry))
+            errors.append(
+                CacheError(
+                    _source(meta),
+                    f"Paperless {doc} is not in the cache: the ID is "
+                    f"wrong, or beancount-paperless sync has not run since it was "
+                    f"cited",
+                    entry,
+                )
+            )
             return False
         return True
 
@@ -138,10 +155,15 @@ def _paperless(entries: list, options_map: dict, config: str | None):
             return None
         file = cache_.path(cfg.cache, index[str(doc)])
         if not os.path.exists(file):  # never raises, where Path.exists can
-            errors.append(CacheError(
-                _source(meta), f"Paperless {doc}'s file is gone from the cache, "
-                f"cannot be read, or was renamed by Paperless; run "
-                f"beancount-paperless sync", entry))
+            errors.append(
+                CacheError(
+                    _source(meta),
+                    f"Paperless {doc}'s file is gone from the cache, "
+                    f"cannot be read, or was renamed by Paperless; run "
+                    f"beancount-paperless sync",
+                    entry,
+                )
+            )
             return None
         return file
 
@@ -153,8 +175,9 @@ def _paperless(entries: list, options_map: dict, config: str | None):
             date = fallback
         return max(date, opens.get(account, date))
 
-    def document(doc: int, meta: dict, date: dt.date, account: str, file: Path,
-                 tags: frozenset) -> data.Document:
+    def document(
+        doc: int, meta: dict, date: dt.date, account: str, file: Path, tags: frozenset
+    ) -> data.Document:
         info = index[str(doc)]
         # Not `paperless`: that key is a citation, and this entry cites nothing.
         extra = {"paperless-id": Decimal(doc)}
@@ -162,21 +185,37 @@ def _paperless(entries: list, options_map: dict, config: str | None):
             extra["paperless-title"] = info["title"]
         if cfg.url:
             extra["paperless-url"] = f"{cfg.url}/documents/{doc}"
-        return data.Document({**_source(meta), **extra}, dated(doc, date, account),
-                             account, str(file), tags, frozenset())
+        return data.Document(
+            {**_source(meta), **extra},
+            dated(doc, date, account),
+            account,
+            str(file),
+            tags,
+            frozenset(),
+        )
 
     for entry, key in near_misses(entries):
-        errors.append(PaperlessError(
-            _source(entry.meta), f"{key}: is not a citation key; cite as "
-            f"paperless:, then paperless-2:, paperless-3: and on", entry))
+        errors.append(
+            PaperlessError(
+                _source(entry.meta),
+                f"{key}: is not a citation key; cite as "
+                f"paperless:, then paperless-2:, paperless-3: and on",
+                entry,
+            )
+        )
 
     good: list[Citation] = []
     cited: set[int] = set()
     for c in citations(entries):
         if c.doc is None:
-            errors.append(PaperlessError(
-                _source(c.meta), f"{c.key}: {shown(c.value)} is not a Paperless "
-                f"document ID, which is a bare whole number", c.entry))
+            errors.append(
+                PaperlessError(
+                    _source(c.meta),
+                    f"{c.key}: {shown(c.value)} is not a Paperless "
+                    f"document ID, which is a bare whole number",
+                    c.entry,
+                )
+            )
             continue
         cited.add(c.doc)
         if known(c.doc, c.meta, c.entry):
@@ -202,24 +241,40 @@ def _paperless(entries: list, options_map: dict, config: str | None):
         if (c.doc, account) not in documents:
             # The entry's own line, so Fava's edit-in-context shows all of it.
             documents[c.doc, account] = document(
-                c.doc, c.entry.meta, c.entry.date, account, file, frozenset({TAG}))
+                c.doc, c.entry.meta, c.entry.date, account, file, frozenset({TAG})
+            )
 
     for r in registrations(entries):
         meta = r.entry.meta
         if r.doc is None:
-            errors.append(PaperlessError(
-                _source(meta), f'custom "{REGISTER}" {shown(r.value)} is not a '
-                f"Paperless document ID, which is a bare whole number", r.entry))
+            errors.append(
+                PaperlessError(
+                    _source(meta),
+                    f'custom "{REGISTER}" {shown(r.value)} is not a '
+                    f"Paperless document ID, which is a bare whole number",
+                    r.entry,
+                )
+            )
             continue
         if r.doc in cited:
-            errors.append(PaperlessError(
-                _source(meta), f"Paperless {r.doc} is registered as uncited, but "
-                f"an entry cites it", r.entry))
+            errors.append(
+                PaperlessError(
+                    _source(meta),
+                    f"Paperless {r.doc} is registered as uncited, but "
+                    f"an entry cites it",
+                    r.entry,
+                )
+            )
             continue
         if r.account and r.account not in opens:
-            errors.append(PaperlessError(
-                _source(meta), f"Paperless {r.doc} is registered under "
-                f"{r.account}, which the ledger never opens", r.entry))
+            errors.append(
+                PaperlessError(
+                    _source(meta),
+                    f"Paperless {r.doc} is registered under "
+                    f"{r.account}, which the ledger never opens",
+                    r.entry,
+                )
+            )
             continue
         if not known(r.doc, meta, r.entry):
             continue
@@ -230,17 +285,22 @@ def _paperless(entries: list, options_map: dict, config: str | None):
             continue
         if (r.doc, r.account) not in documents:
             documents[r.doc, r.account] = document(
-                r.doc, meta, r.entry.date, r.account, file, frozenset({TAG, UNCITED}))
+                r.doc, meta, r.entry.date, r.account, file, frozenset({TAG, UNCITED})
+            )
 
     out = []
     for i, entry in enumerate(entries):
         new = added.get((i, None))
         postings = getattr(entry, "postings", None)
         if postings and any((i, id(p)) in added for p in postings):
-            entry = entry._replace(postings=[
-                p._replace(meta={**(p.meta or {}), **added[i, id(p)]})
-                if (i, id(p)) in added else p
-                for p in postings])
+            entry = entry._replace(
+                postings=[
+                    p._replace(meta={**(p.meta or {}), **added[i, id(p)]})
+                    if (i, id(p)) in added
+                    else p
+                    for p in postings
+                ]
+            )
         if new:
             entry = entry._replace(meta={**(entry.meta or {}), **new})
         out.append(entry)

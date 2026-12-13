@@ -63,7 +63,9 @@ def _path(value: object, key: str, base: Path) -> Path:
 
 def _url(value: object) -> str:
     """Paperless's address, which may include the subpath it is served under."""
-    message = "'url' must be an http:// or https:// address, as 'https://host/paperless'"
+    message = (
+        "'url' must be an http:// or https:// address, as 'https://host/paperless'"
+    )
     if not isinstance(value, str):
         raise ConfigError(message)
     try:
@@ -71,8 +73,12 @@ def _url(value: object) -> str:
         parts.port  # noqa: B018 -- raises ValueError on a malformed port
     except ValueError:
         raise ConfigError(message) from None
-    if parts.scheme not in ("http", "https") or not parts.hostname \
-            or parts.query or parts.fragment:
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or parts.query
+        or parts.fragment
+    ):
         raise ConfigError(message)
     return value.rstrip("/")
 
@@ -83,14 +89,17 @@ def parse(text: str | None, base: Path) -> Config:
     if not text:
         raise ConfigError(
             "beancount_paperless needs a configuration: at least a 'url' or "
-            "a 'cache', as plugin \"beancount_paperless\" \"{'url': '...'}\"")
+            "a 'cache', as plugin \"beancount_paperless\" \"{'url': '...'}\""
+        )
     try:
         with warnings.catch_warnings():  # an invalid escape is a warning, not an error
             warnings.simplefilter("ignore")
             raw = ast.literal_eval(text)
     except Exception as exc:  # noqa: BLE001 -- literal_eval raises more than it documents
         hint = f"; {SLASHES}" if "\\" in text else ""
-        raise ConfigError(f"the configuration is not a Python dict: {exc}{hint}") from None
+        raise ConfigError(
+            f"the configuration is not a Python dict: {exc}{hint}"
+        ) from None
     if not isinstance(raw, dict):
         raise ConfigError("the configuration must be a dict")
     unknown = sorted(str(k) for k in raw if k not in KEYS)
@@ -106,9 +115,13 @@ def parse(text: str | None, base: Path) -> Config:
     config = Config(
         url=url,
         cache=_path(raw["cache"], "cache", base) if "cache" in raw else None,
-        originals=_path(raw["originals"], "originals", base) if "originals" in raw else None,
+        originals=_path(raw["originals"], "originals", base)
+        if "originals" in raw
+        else None,
         lock=_path(raw["lock"], "lock", base) if "lock" in raw else None,
-        token_file=_path(raw["token_file"], "token_file", base) if "token_file" in raw else None,
+        token_file=_path(raw["token_file"], "token_file", base)
+        if "token_file" in raw
+        else None,
         version=version,
     )
     if config.url is None and config.cache is None:
@@ -120,7 +133,7 @@ def from_options(options_map: dict) -> Config:
     """The configuration a loaded ledger's own plugin line gives."""
     lines = [c for name, c in options_map.get("plugin", []) if name == PLUGIN]
     if not lines:
-        raise ConfigError(f"the ledger does not load plugin \"{PLUGIN}\"")
+        raise ConfigError(f'the ledger does not load plugin "{PLUGIN}"')
     return parse(lines[0], base_of(options_map))
 
 

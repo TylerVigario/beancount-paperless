@@ -16,8 +16,8 @@ one test that needs Fava is skipped without it.
 
 It also turns on two git hooks, for every worktree of the clone:
 
-- **pre-push** runs ruff and the tests before a push, with the same commands
-  CI runs.
+- **pre-push** runs ruff's lint and format checks and the tests before a push,
+  with the same commands CI runs.
 - **commit-msg** checks each commit message the way CI checks a pull request's
   title, with the same version of [cocogitto](https://docs.cocogitto.io/). The
   setup installs it in the clone's git directory. It is pinned for Linux on
@@ -36,7 +36,10 @@ need a release sooner, for example a security fix, add an
 ```sh
 uv run pytest
 uv run ruff check
+uv run ruff format
 ```
+
+CI checks the code is formatted as `ruff format` leaves it.
 
 CI runs the tests on Python 3.10 to 3.14 on Linux, and on the newest Python on
 macOS and Windows. It also tests both ends of what `pyproject.toml` allows: the

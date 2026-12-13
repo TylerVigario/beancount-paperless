@@ -28,6 +28,7 @@ mechanism.
 sh .github/setup.sh   # once per clone: the environment and the git hooks
 uv run pytest
 uv run ruff check
+uv run ruff format
 ```
 
 `.github/CONTRIBUTING.md` tells a contributor how to set up, test and shape a

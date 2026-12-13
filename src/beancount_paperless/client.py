@@ -81,9 +81,13 @@ class Paperless:
         except urllib.error.HTTPError as exc:
             if 300 <= exc.code < 400:
                 # As written, since the server wrote it, not the user
-                raise ApiError(f"Paperless redirects to {exc.headers.get('Location')!r}; "
-                               f"set 'url' to the address it is served at") from None
-            kind = {401: Unauthorized, 403: Forbidden, 404: Missing}.get(exc.code, ApiError)
+                raise ApiError(
+                    f"Paperless redirects to {exc.headers.get('Location')!r}; "
+                    f"set 'url' to the address it is served at"
+                ) from None
+            kind = {401: Unauthorized, 403: Forbidden, 404: Missing}.get(
+                exc.code, ApiError
+            )
             raise kind(f"HTTP {exc.code}") from None
         except urllib.error.URLError as exc:
             raise ApiError(f"cannot reach Paperless: {exc.reason}") from None
@@ -125,10 +129,14 @@ class Paperless:
     def download(self, doc: int, original: bool, version: int | None = None) -> bytes:
         """The original as given to Paperless, or its archived PDF; of the
         newest version unless one is named."""
-        query = [*(["original=true"] if original else []),
-                 *([f"version={version}"] if version else [])]
-        return self._get(f"/documents/{doc}/download/"
-                         + ("?" + "&".join(query) if query else ""), accept="*/*")
+        query = [
+            *(["original=true"] if original else []),
+            *([f"version={version}"] if version else []),
+        ]
+        return self._get(
+            f"/documents/{doc}/download/" + ("?" + "&".join(query) if query else ""),
+            accept="*/*",
+        )
 
     def why_missing(self, doc: int) -> str:
         """Why Paperless answered 404 about a document. A download answers it

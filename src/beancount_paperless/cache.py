@@ -27,10 +27,14 @@ EXTENSION = re.compile(r"^\.[A-Za-z0-9]{1,10}$")
 
 
 def _valid(doc: object, document: object) -> bool:
-    return (isinstance(doc, str) and doc.isdigit() and isinstance(document, dict)
-            and isinstance(document.get("file"), str)
-            and FILE.match(document["file"]) is not None
-            and document["file"].split(".")[0] == doc)
+    return (
+        isinstance(doc, str)
+        and doc.isdigit()
+        and isinstance(document, dict)
+        and isinstance(document.get("file"), str)
+        and FILE.match(document["file"]) is not None
+        and document["file"].split(".")[0] == doc
+    )
 
 
 def load(cache: Path) -> dict[str, dict] | None:
@@ -45,15 +49,20 @@ def load(cache: Path) -> dict[str, dict] | None:
     documents = index.get("documents") if isinstance(index, dict) else None
     if not isinstance(documents, dict):
         return None
-    return {doc: document for doc, document in documents.items()
-            if _valid(doc, document)}
+    return {
+        doc: document for doc, document in documents.items() if _valid(doc, document)
+    }
 
 
 def save(cache: Path, documents: dict[str, dict]) -> bool:
     """Write the index; whether it changed."""
-    text = json.dumps({"documents": dict(sorted(documents.items(),
-                                                key=lambda kv: int(kv[0])))},
-                      indent=1) + "\n"
+    text = (
+        json.dumps(
+            {"documents": dict(sorted(documents.items(), key=lambda kv: int(kv[0])))},
+            indent=1,
+        )
+        + "\n"
+    )
     try:
         if (cache / INDEX).read_text(encoding="utf-8") == text:
             return False
