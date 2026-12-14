@@ -167,11 +167,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # On the oldest Python, which the oldest Beancount 3 has a wheel for.
-          # Nothing is built from source here, and on a newer Python the
-          # oldest releases have no wheel.
+          # On the oldest Python uv installs, which the oldest Beancount 3 has
+          # a wheel for: nothing is built from source here, and on the newest
+          # Pythons the oldest releases have no wheel. It is below 3.11.5,
+          # where the lock takes in the dev group's Fava, which needs Beancount
+          # 3.2, and the lowest resolution stops there.
           - label: the oldest dependencies allowed
-            python: "3.11"
+            python: "3.11.1"
             # Which fails first if what it resolved is newer than the oldest
             # allowed, rather than passing on it.
             run: >-
