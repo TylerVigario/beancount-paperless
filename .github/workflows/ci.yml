@@ -115,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -167,11 +167,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # On the oldest Python, the one every Beancount 3 release has wheels
-          # for. Nothing is built from source here, and on a newer Python the
+          # On the oldest Python, which the oldest Beancount 3 has a wheel for.
+          # Nothing is built from source here, and on a newer Python the
           # oldest releases have no wheel.
           - label: the oldest dependencies allowed
-            python: "3.10"
+            python: "3.11"
             run: uv run --isolated --resolution lowest-direct --no-dev --with "pytest>=8" pytest
           - label: the newest dependencies a week old
             python: "3.14"

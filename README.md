@@ -16,7 +16,7 @@ plugin "beancount_paperless" "{'url': 'https://paperless.example.com'}"
 A citation is the document's Paperless ID, never a path: Paperless renames
 and re-files a document whenever its fields change, and an ID does not move.
 
-Beancount 3, Python 3.10 or later. Written against Paperless-ngx 3; the
+Beancount 3, Python 3.11 or later. Written against Paperless-ngx 3; the
 checksums and API of Paperless-ngx 2 are handled too.
 
 ## Install
