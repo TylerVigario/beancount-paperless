@@ -17,12 +17,26 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Every package in uv.lock, not only the ones pyproject.toml names. One
+    # beneath them otherwise moves only when an update happens to re-resolve
+    # it or a security update names it, and stays where it was first resolved
+    # however many fixes ship. `all` and not `indirect`, because an allow list
+    # is everything Dependabot updates, security updates included.
+    allow:
+      - dependency-type: all
     cooldown:
       default-days: 7
       semver-major-days: 14
     commit-message:
       # The title is the squash commit, so it is a Conventional Commit.
       prefix: chore
+    groups:
+      # The minor and patch updates move the lock together, in one pull
+      # request. A major one comes in its own, to be read on its own, and a
+      # security update is neither grouped nor held.
+      uv:
+        patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /

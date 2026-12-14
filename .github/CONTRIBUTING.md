@@ -98,7 +98,9 @@ must be a version setup-uv has a checksum for, or every job fails.
 
 Dependabot proposes updates to uv packages and to actions once a month, once
 they are at least a week old, or two weeks for a new major version of a uv
-package. To change a dependency yourself, edit
+package. It updates every package in `uv.lock`, not only those
+`pyproject.toml` names, and brings the minor and patch updates in one pull
+request. To change a dependency yourself, edit
 `pyproject.toml` and run `uv lock`. Never edit `uv.lock` by hand.
 
 Three tools CI installs are pinned by hand, where Dependabot can't see them:
