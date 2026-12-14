@@ -4,7 +4,7 @@ This guide is for changing beancount-paperless. Using it is covered in the READM
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. In a clone:
+You need [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer. In a clone:
 
 ```sh
 sh .github/setup.sh
@@ -41,9 +41,9 @@ uv run ruff format
 
 CI checks the code is formatted as `ruff format` leaves it.
 
-CI runs the tests on Python 3.10 to 3.14 on Linux, and on the newest Python on
+CI runs the tests on Python 3.11 to 3.14 on Linux, and on the newest Python on
 macOS and Windows. It also tests both ends of what `pyproject.toml` allows: the
-oldest Beancount on Python 3.10, and the newest release of everything that is at
+oldest Beancount on Python 3.11, and the newest release of everything that is at
 least a week old. Each run's header shows which Beancount and Fava it tested.
 
 A fix comes with a test that fails without it. The tests' fake Paperless server
