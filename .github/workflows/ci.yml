@@ -172,7 +172,11 @@ jobs:
           # oldest releases have no wheel.
           - label: the oldest dependencies allowed
             python: "3.11"
-            run: uv run --isolated --resolution lowest-direct --no-dev --with "pytest>=8" pytest
+            # Which fails first if what it resolved is newer than the oldest
+            # allowed, rather than passing on it.
+            run: >-
+              uv run --isolated --resolution lowest-direct --no-dev --with "pytest>=8"
+              sh -c 'python .github/oldest.py && pytest'
           - label: the newest dependencies a week old
             python: "3.14"
             run: uv run --isolated --upgrade pytest
