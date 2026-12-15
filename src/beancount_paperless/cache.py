@@ -22,8 +22,9 @@ import tempfile
 from pathlib import Path
 
 INDEX = "index.json"
-FILE = re.compile(r"^[1-9][0-9]*\.[A-Za-z0-9]{1,10}$")
-EXTENSION = re.compile(r"^\.[A-Za-z0-9]{1,10}$")
+# Each matched whole, by fullmatch: `$` also matches before a final newline.
+FILE = re.compile(r"[1-9][0-9]*\.[A-Za-z0-9]{1,10}")
+EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,10}")
 
 
 def _valid(doc: object, document: object) -> bool:
@@ -32,7 +33,7 @@ def _valid(doc: object, document: object) -> bool:
         and doc.isdigit()
         and isinstance(document, dict)
         and isinstance(document.get("file"), str)
-        and FILE.match(document["file"]) is not None
+        and FILE.fullmatch(document["file"]) is not None
         and document["file"].split(".")[0] == doc
     )
 

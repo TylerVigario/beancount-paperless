@@ -288,6 +288,14 @@ def test_sync_replaces_a_file_whose_extension_changed(setup, paperless, tmp_path
     assert not (tmp_path / "cache" / "42.pdf").exists()
 
 
+def test_a_filename_ending_in_a_newline_gives_no_extension(setup, paperless, tmp_path):
+    paperless.documents[42]["versions"][0]["filename"] = "receipt.pdf\n"
+    assert main(["sync", str(setup())]) == 0
+    names = [p.name for p in (tmp_path / "cache").iterdir()]
+    assert "42.pdf" in names
+    assert not [name for name in names if "\n" in name]
+
+
 def test_sync_takes_the_archive_when_asked(setup, paperless, tmp_path):
     paperless.add(42, b"\xff\xd8photo", filename="photo.jpg", archive=b"%PDF-archive")
     assert main(["sync", str(setup(version="archive"))]) == 0

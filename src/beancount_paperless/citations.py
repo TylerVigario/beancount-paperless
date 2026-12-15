@@ -25,10 +25,11 @@ from typing import Any
 from beancount.core import data
 from beancount.core.account import TYPE as ACCOUNT_TYPE
 
-KEY = re.compile(r"^paperless(-[1-9][0-9]*)?$")
+# Each matched whole, by fullmatch: `$` also matches before a final newline.
+KEY = re.compile(r"paperless(-[1-9][0-9]*)?")
 # Keys that look meant as a citation and are not one: `paperless2`,
 # `paperless_2`, `paperless-02`. They would otherwise cite nothing, silently.
-NEAR_MISS = re.compile(r"^paperless[-_]?[0-9]+$")
+NEAR_MISS = re.compile(r"paperless[-_]?[0-9]+")
 REGISTER = "paperless-uncited"
 
 
@@ -86,11 +87,11 @@ def citations(entries: list) -> list[Citation]:
     out = []
     for i, entry in enumerate(entries):
         for key, value in (getattr(entry, "meta", None) or {}).items():
-            if KEY.match(key):
+            if KEY.fullmatch(key):
                 out.append(Citation(i, entry, None, key, value, paperless_id(value)))
         for posting in getattr(entry, "postings", None) or []:
             for key, value in (posting.meta or {}).items():
-                if KEY.match(key):
+                if KEY.fullmatch(key):
                     out.append(
                         Citation(i, entry, posting, key, value, paperless_id(value))
                     )
@@ -119,7 +120,7 @@ def near_misses(entries: list) -> list[tuple[Any, str]]:
             (entry, key)
             for meta in metas
             for key in meta
-            if NEAR_MISS.match(key) and not KEY.match(key)
+            if NEAR_MISS.fullmatch(key) and not KEY.fullmatch(key)
         ]
     return out
 

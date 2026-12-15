@@ -6,10 +6,14 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from beancount import loader
 from beancount.core import compare, data
+
+from beancount_paperless import cache as cache_
+from beancount_paperless.citations import citations, near_misses
 
 URL = "https://paperless.example.com"
 
@@ -423,6 +427,20 @@ def test_a_malformed_index_never_crashes_the_plugin(write_ledger, tmp_path, inde
     assert not crashed(errors)
     for d in documents(entries).values():
         assert Path(d.filename).parent == cache  # nothing outside the cache
+
+
+def test_an_index_names_a_file_whole_or_not_at_all(tmp_path):
+    documents = {"42": {"file": "42.pdf\n"}, "43": {"file": "43.pdf"}}
+    (tmp_path / "index.json").write_text(json.dumps({"documents": documents}))
+    assert list(cache_.load(tmp_path)) == ["43"]
+
+
+def test_a_key_is_a_citation_key_whole_or_not_at_all():
+    # No ledger can write a key ending in a newline; a plugin run before this
+    # one can.
+    entry = SimpleNamespace(meta={"paperless\n": 42, "paperless2\n": 43})
+    assert citations([entry]) == []
+    assert near_misses([entry]) == []
 
 
 @pytest.mark.parametrize(
