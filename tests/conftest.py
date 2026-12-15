@@ -44,6 +44,7 @@ class FakePaperless:
         self.headers: list[dict] = []
         self.v2 = False
         self.redirect: str | None = None  # where every request is redirected
+        self.failing: set[str] = set()  # paths answered with a server error
 
     def add(
         self,
@@ -135,6 +136,8 @@ def _handler(fake: FakePaperless):
             if self.headers.get("Authorization") != f"Token {TOKEN}":
                 return self._send(401, b'{"detail": "Invalid token."}')
             url = urlparse(self.path)
+            if url.path in fake.failing:
+                return self._send(500, b"Server Error", "text/plain")
             query = parse_qs(url.query)
             parts = [p for p in url.path.split("/") if p]
             if parts == ["api", "documents"]:
