@@ -21,7 +21,8 @@ It also turns on two git hooks, for every worktree of the clone:
 - **commit-msg** checks each commit message the way CI checks a pull request's
   title, with the same version of [cocogitto](https://docs.cocogitto.io/). The
   setup installs it in the clone's git directory. It is pinned for Linux on
-  x86_64; elsewhere the hook tells you each message went unchecked.
+  x86_64. Elsewhere the setup does the rest, then says cocogitto isn't
+  installed and exits 1, and the hook tells you each message went unchecked.
 
 The hooks are a convenience, not a gate: CI is, and `--no-verify` skips them.
 Run the setup again when cocogitto's version in `.github/setup-cog.sh` changes.
