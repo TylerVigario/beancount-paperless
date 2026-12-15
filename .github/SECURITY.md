@@ -24,14 +24,17 @@ fix may take longer than a reply, but you will be told what is happening.
 
 ## What counts
 
-For example: the token reaching anywhere except the configured `url`, or being
-printed, logged or written to disk; a file written or removed anywhere except
-the cache folder and the lock file; anything written to Paperless; or a ledger
-or a Paperless response that makes any of these happen.
+For example: the token reaching anywhere but the configured `url` and a proxy
+the environment names on the way there, or being printed, logged or written to
+disk; a file written or removed anywhere except the cache folder and the lock
+file; anything written to Paperless; or a ledger or a Paperless response that
+makes any of these happen.
 
 Fava has no login of its own, so in copy mode anyone who can reach Fava can
-download every document the ledger cites or registers. That is documented in
-the README's Security section, and is not a vulnerability.
+download every document the ledger cites or registers. And over an `http://`
+`url`, anything between the command and Paperless can read the token, a proxy
+the environment names included. Both are documented in the README's Security
+section, and neither is a vulnerability.
 
 ## Which versions are fixed
 
