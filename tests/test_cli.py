@@ -442,6 +442,14 @@ def test_token_file_is_read_and_never_printed(setup, monkeypatch, tmp_path, caps
     assert "test-token" not in captured.out + captured.err
 
 
+def test_a_token_file_an_editor_saved_with_a_byte_order_mark_is_read(
+    setup, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("BEANCOUNT_PAPERLESS_TOKEN", "")
+    (tmp_path / "token").write_bytes("\ufefftest-token\r\n".encode())
+    assert main(["sync", str(setup(token_file="token"))]) == 0
+
+
 def test_a_token_file_that_is_not_text_is_said_plainly(
     setup, monkeypatch, tmp_path, capsys
 ):
@@ -625,6 +633,14 @@ def test_a_lock_row_with_no_title_survives_an_editor(setup, paperless, tmp_path)
     lock.write_text(
         "".join(line.rstrip() + "\n" for line in lock.read_text().splitlines())
     )
+    assert main(["check", str(ledger)]) == 0
+
+
+def test_a_lock_an_editor_saved_with_a_byte_order_mark_is_read(setup, tmp_path):
+    ledger = setup(lock="paperless.lock")
+    assert main(["lock", str(ledger)]) == 0
+    lock = tmp_path / "paperless.lock"
+    lock.write_bytes("\ufeff".encode() + lock.read_bytes())
     assert main(["check", str(ledger)]) == 0
 
 

@@ -164,7 +164,9 @@ def client(cfg: Config) -> Paperless:
     token = (os.environ.get(TOKEN_ENV) or "").strip()
     if not token and cfg.token_file:
         try:
-            token = cfg.token_file.read_text(encoding="utf-8").strip()
+            # utf-8-sig: an editor may begin the file with a byte-order mark,
+            # which no token holds.
+            token = cfg.token_file.read_text(encoding="utf-8-sig").strip()
         except OSError as exc:
             raise Failure(
                 f"cannot read token_file {cfg.token_file}: {exc.strerror}"
@@ -353,7 +355,8 @@ def read_lock(path: Path) -> dict[int, tuple[int | None, str, str]]:
     an editor trimming trailing whitespace cannot break it. Any other row is
     refused by its line, never read as something near it."""
     try:
-        text = path.read_text(encoding="utf-8")
+        # utf-8-sig: an editor may have saved it with a byte-order mark.
+        text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return {}
     except OSError as exc:
