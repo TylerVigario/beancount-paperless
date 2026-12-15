@@ -25,6 +25,10 @@ checksums and API of Paperless-ngx 2 are handled too.
 pip install beancount-paperless
 ```
 
+Install it where Fava and any other plugin the ledger loads are installed. Its
+commands load the ledger as Beancount does, and refuse one with a plugin they
+cannot import, since entries that plugin would have made may cite.
+
 The `plugin` line must be in the top-level ledger file: Beancount ignores
 plugin lines in included files.
 
@@ -137,10 +141,13 @@ A lock made before Paperless 3, which recomputed every checksum as SHA-256,
 still holds: where the algorithms differ, `check` fetches the file and hashes
 it the old way.
 
-Each command refuses a ledger with errors that may hide what it cites — text
-that did not parse, a citation written wrong, or an entry Beancount could not
-book, which it drops, citations and all — so that a typo cannot unlock a
-document or empty the cache. Each proves the address and the token with one
+Each command refuses a ledger with any error but those known to leave every
+entry in place: a failed balance assertion or pad, a validation, a document not
+matched to an entry, what Beancount's own checking plugins report, and a cache
+behind the ledger, which `sync` mends. Any other may hide what the ledger
+cites: a typo can drop its whole entry, citations and all, and a plugin that
+did not run may have made entries that cite. So a typo cannot unlock a document
+or empty the cache. Each proves the address and the token with one
 request before anything else, and says why a document is unavailable: no such
 document, one the token may not see, an ID now merged into another document as
 one of its versions, or a file Paperless has lost. Each exits 1 if any

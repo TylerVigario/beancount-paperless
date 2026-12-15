@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
+import importlib.util
 import json
 import os
 from http.server import BaseHTTPRequestHandler
@@ -334,6 +336,54 @@ def test_a_ledger_that_does_not_book_is_refused(setup, tmp_path, capsys):
     assert "fix those first" in capsys.readouterr().err
     assert (tmp_path / "paperless.lock").read_text() == locked
     assert (tmp_path / "cache" / "42.pdf").exists()
+
+
+@pytest.mark.parametrize(
+    "typo",
+    [
+        ("64.98 USD", "64.9.8 USD"),
+        ("2026-03-07", "2026-02-30"),
+        ("  paperless: 42\n", "  paperless: 42\n  ref: 4a2\n"),
+    ],
+    ids=["amount", "date", "metadata"],
+)
+def test_a_typo_the_lexer_rejects_is_refused(setup, tmp_path, capsys, typo):
+    ledger = setup(lock="paperless.lock")
+    assert main(["sync", str(ledger)]) == 0
+    assert main(["lock", str(ledger)]) == 0
+    locked = (tmp_path / "paperless.lock").read_text()
+    # Beancount drops the whole entry, and its citation, with a lexer error
+    ledger.write_text(ledger.read_text().replace(*typo))
+    assert main(["lock", str(ledger)]) == 2
+    assert main(["sync", str(ledger)]) == 2
+    assert "fix those first" in capsys.readouterr().err
+    assert (tmp_path / "paperless.lock").read_text() == locked
+    assert (tmp_path / "cache" / "42.pdf").exists()
+
+
+def test_a_plugin_that_cannot_be_imported_is_named(
+    setup, paperless, write_ledger, capsys
+):
+    config = {"url": paperless.url, "cache": "cache"}
+    ledger = write_ledger(BODY, config, "no_such_plugin")
+    assert main(["sync", str(ledger)]) == 2
+    err = capsys.readouterr().err
+    assert "the plugin no_such_plugin cannot be imported here" in err
+    assert "Traceback" not in err
+
+
+def test_a_failed_balance_assertion_leaves_the_citations_whole(setup, tmp_path):
+    ledger = setup(BODY + "2026-03-14 balance Liabilities:Card 0.00 USD\n")
+    assert main(["sync", str(ledger)]) == 0
+    assert (tmp_path / "cache" / "42.pdf").exists()
+
+
+def test_each_harmless_error_names_a_type_there_is():
+    for name in cli.HARMLESS:
+        module, _, kind = name.rpartition(".")
+        if module.startswith("fava.") and importlib.util.find_spec("fava") is None:
+            continue
+        assert isinstance(getattr(importlib.import_module(module), kind), type), name
 
 
 def test_a_wrong_citation_is_refused(setup, capsys):
