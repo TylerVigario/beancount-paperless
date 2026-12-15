@@ -44,6 +44,7 @@ from beancount.loader import LoadError
 from beancount_paperless import cache as cache_
 from beancount_paperless.citations import accounted, cited_ids
 from beancount_paperless.client import (
+    ALGORITHMS,
     ApiError,
     Forbidden,
     Missing,
@@ -59,6 +60,13 @@ LOCK_HEADER = (
     "# Paperless documents this ledger cites or registers: ID, the version\n"
     "# cited, and the checksum of its file. Written by `beancount-paperless\n"
     "# lock`; never by hand.\n"
+)
+# A lock row's fields, each matched whole: the ID, the version cited (empty in a
+# lock made before Paperless kept versions), and the checksum, its algorithm's
+# name and that algorithm's number of lowercase hex digits, as Paperless gives it.
+ID = re.compile(r"[1-9][0-9]*")
+CHECKSUM = re.compile(
+    "|".join(f"{name}:[0-9a-f]{{{length}}}" for length, name in ALGORITHMS.items())
 )
 # What a Paperless answer not shaped as Paperless's raises when it is read.
 UNEXPECTED = (KeyError, TypeError, AttributeError, ValueError)
@@ -341,7 +349,8 @@ def read_lock(path: Path) -> dict[int, tuple[int | None, str, str]]:
     """The lock's rows: ID -> (version cited, `algorithm:checksum`, title).
 
     A row is tab-separated, its title last and left off when empty, so that
-    an editor trimming trailing whitespace cannot break it."""
+    an editor trimming trailing whitespace cannot break it. Any other row is
+    refused by its line, never read as something near it."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -355,23 +364,21 @@ def read_lock(path: Path) -> dict[int, tuple[int | None, str, str]]:
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        try:
-            if len(fields) not in (3, 4):
-                raise ValueError
-            doc, version, checksum = int(fields[0]), fields[1], fields[2]
-            name, hexdigest = checksum.split(":", 1)
-            if algorithm(hexdigest) != name:
-                raise ValueError
-            row = (
-                int(version) if version else None,
-                checksum,
-                fields[3] if len(fields) == 4 else "",
-            )
-        except (ValueError, ApiError):
-            raise Failure(f"{path}:{n}: not a lock row: {line[:60]!r}") from None
+        if not (
+            len(fields) in (3, 4)
+            and ID.fullmatch(fields[0])
+            and (fields[1] == "" or ID.fullmatch(fields[1]))
+            and CHECKSUM.fullmatch(fields[2])
+        ):
+            raise Failure(f"{path}:{n}: not a lock row: {line[:60]!r}")
+        doc, version = int(fields[0]), fields[1]
         if doc in rows:
             raise Failure(f"{path}:{n}: a second row for Paperless {doc}")
-        rows[doc] = row
+        rows[doc] = (
+            int(version) if version else None,
+            fields[2],
+            fields[3] if len(fields) == 4 else "",
+        )
     return rows
 
 
@@ -389,8 +396,15 @@ def pin(paperless: Paperless, doc: int) -> tuple[int | None, str, str]:
         version, checksum = versions[0]["id"], versions[0]["checksum"]
     else:
         version, checksum = None, paperless.metadata(doc)["original_checksum"]
+    # Only what read_lock reads back is written: a row it refuses would stop
+    # every lock and check after it until mended by hand.
+    if version is not None and not (type(version) is int and version > 0):
+        raise ApiError(f"unrecognised version {version!r}")
+    recorded = f"{algorithm(checksum)}:{checksum}"
+    if not CHECKSUM.fullmatch(recorded):
+        raise ApiError(f"unrecognised checksum {checksum!r}")
     title = " ".join(str(info.get("title") or "").split())
-    return version, f"{algorithm(checksum)}:{checksum}", title
+    return version, recorded, title
 
 
 def lock(entries: list, cfg: Config, paperless: Paperless, accept: list[int]) -> int:
