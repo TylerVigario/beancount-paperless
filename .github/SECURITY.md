@@ -26,17 +26,16 @@ fix may take longer than a reply, but you will be told what is happening.
 
 For example: the token reaching anywhere except the configured `url`, or being
 printed, logged or written to disk; a file written or removed anywhere except
-the cache folder and the lock file; anything written to Paperless; or a ledger or a Paperless response that
-makes any of these happen.
+the cache folder and the lock file; anything written to Paperless; or a ledger
+or a Paperless response that makes any of these happen.
 
 Fava has no login of its own, so in copy mode anyone who can reach Fava can
-download every document the ledger cites. That is documented in the README's
-Security section, and is not a vulnerability.
+download every document the ledger cites or registers. That is documented in
+the README's Security section, and is not a vulnerability.
 
 ## Which versions are fixed
 
-Only the newest release gets fixes, and a fix ships in the next release. Before
-the first release, fixes land on `main`.
+Only the newest release gets fixes, and a fix ships in the next release.
 
 ## Where a fix is announced
 
