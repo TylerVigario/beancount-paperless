@@ -638,6 +638,53 @@ def test_lock_accept_keeps_the_row_when_it_cannot_fetch(setup, paperless, tmp_pa
     assert lock_rows(tmp_path) == before
 
 
+@pytest.mark.parametrize(
+    "version, checksum",
+    [
+        ("1042x", None),
+        (True, None),
+        (1042, "z" * 64),
+        (1042, "e" * 63 + "\t"),
+    ],
+    ids=["version not a number", "version true", "checksum not hex", "checksum tab"],
+)
+def test_lock_records_only_what_it_can_read_back(
+    setup, paperless, tmp_path, capsys, version, checksum
+):
+    ledger = setup(lock="paperless.lock")
+    assert main(["lock", str(ledger)]) == 0
+    before = lock_rows(tmp_path)
+    paperless.add_version(42, version, b"%PDF-rotated")
+    newest = paperless.documents[42]["versions"][0]
+    newest["media"] = False  # the fake names a stored file by a numeric ID
+    if checksum:
+        newest["checksum"] = checksum
+    capsys.readouterr()
+    assert main(["lock", "--accept", "42", str(ledger)]) == 1
+    assert "FAIL Paperless 42: unrecognised" in capsys.readouterr().err
+    assert lock_rows(tmp_path) == before
+    assert main(["check", str(ledger)]) == 1  # the newer version, not the lock
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        f"+42\t42\tsha256:{'e' * 64}",
+        f"42\t-3\tsha256:{'e' * 64}",
+        f"42\t0\tsha256:{'e' * 64}",
+        f"42\t42\tsha256:{'z' * 64}",
+        f"42\t42\tsha256:{'E' * 64}",
+        f"42\t42\tmd5:{'e' * 64}",
+    ],
+    ids=["id signed", "version negative", "version zero", "not hex", "upper", "md5 64"],
+)
+def test_a_lock_row_is_read_whole_or_refused(setup, tmp_path, capsys, row):
+    ledger = setup(lock="paperless.lock")
+    (tmp_path / "paperless.lock").write_text(f"# header\n{row}\n")
+    assert main(["check", str(ledger)]) == 2
+    assert "paperless.lock:2: not a lock row" in capsys.readouterr().err
+
+
 def test_a_malformed_lock_is_named_not_a_traceback(setup, tmp_path, capsys):
     ledger = setup(lock="paperless.lock")
     (tmp_path / "paperless.lock").write_text("# header\n<<<<<<< HEAD\n")
