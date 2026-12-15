@@ -409,10 +409,12 @@ jobs:
           [ "$(find . -mindepth 1 | LC_ALL=C sort | paste -sd ' ')" = "./$wheel ./$sdist" ] \
             || fail "the build is not the sdist and the wheel of $VERSION alone"
           # The gate tested a build of this tree at the last release's version; this one
-          # carries the new version, in both.
-          unzip -p "$wheel" "beancount_paperless-$VERSION.dist-info/METADATA" | grep -qx "Version: $VERSION" \
+          # carries the new version, in both. grep reads to the end: with -q it stops at the
+          # match, and unzip or tar, still writing, dies on the closed pipe, which pipefail
+          # reports as the check failing.
+          unzip -p "$wheel" "beancount_paperless-$VERSION.dist-info/METADATA" | grep -x "Version: $VERSION" > /dev/null \
             || fail "the wheel's metadata does not say $VERSION"
-          tar -xzOf "$sdist" "beancount_paperless-$VERSION/PKG-INFO" | grep -qx "Version: $VERSION" \
+          tar -xzOf "$sdist" "beancount_paperless-$VERSION/PKG-INFO" | grep -x "Version: $VERSION" > /dev/null \
             || fail "the sdist's metadata does not say $VERSION"
 
       - name: Record what was built
