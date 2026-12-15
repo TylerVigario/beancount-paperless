@@ -8,9 +8,9 @@
 # exactly:
 #
 #   uv         the `&uv` line in .github/workflows/ci.yml
-#   Python     PYTHON below, uv's own build of it, which that uv names: the
-#              same version built elsewhere compresses the same files
-#              differently
+#   Python     PYTHON below, uv's own build of it, the newest of its line
+#              that uv offers, which CI checks: the same version built
+#              elsewhere compresses the same files differently
 #   hatchling  uv.lock's build group, with what it needs, by hash
 #
 # Nothing is taken from the moment or the machine. SOURCE_DATE_EPOCH is unset,
@@ -21,6 +21,8 @@
 
 set -eu
 
+# The newest 3.14 the uv on ci.yml's &uv line offers. CI's build job fails
+# once a uv bump offers a newer one, until this moves with it.
 PYTHON=3.14.10
 
 out=${1:?usage: sh .github/build.sh OUT_DIR}

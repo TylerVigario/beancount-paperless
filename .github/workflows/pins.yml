@@ -2,7 +2,9 @@ name: Pins
 
 # The tools CI installs at a version pinned by hand: uv on the &uv line in
 # ci.yml, cocogitto in setup-cog.sh, and gh-actions-lock in ci.yml's lockfile
-# job. Dependabot can't see them, so nothing reports a new release.
+# job. Dependabot can't see them, so nothing reports a new release. The Python
+# build.sh names is pinned by hand too, but follows uv's pin, and CI's build
+# job checks it.
 #
 # Each week .github/pins.sh compares every pin with its upstream's newest
 # release a week old and opens an issue for each release a pin is behind. It

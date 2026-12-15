@@ -126,12 +126,15 @@ package. It updates every package in `uv.lock`, not only those
 request. To change a dependency yourself, edit
 `pyproject.toml` and run `uv lock`. Never edit `uv.lock` by hand.
 
-Three tools CI installs are pinned by hand, where Dependabot can't see them:
+Four tools CI installs are pinned by hand, where Dependabot can't see them:
 uv on the `&uv` line in `.github/workflows/ci.yml`, cocogitto in
-`.github/setup-cog.sh`, and gh-actions-lock in `ci.yml`'s lockfile job. Each
-week the Pins workflow opens an issue for each one that is behind its newest
-release a week old, and closes it once the pin catches up.
-`sh .github/pins.sh` prints the same comparison.
+`.github/setup-cog.sh`, gh-actions-lock in `ci.yml`'s lockfile job, and the
+Python `.github/build.sh` builds with. Each week the Pins workflow opens an
+issue for each of the first three that is behind its newest release a week
+old, and closes it once the pin catches up. `sh .github/pins.sh` prints the
+same comparison. The Python is uv's own build of it, and each uv offers a
+fixed list of those, so it moves only with uv: CI's build job fails until
+`PYTHON` names the newest of its line that the pinned uv offers.
 
 Any known vulnerability in a locked package fails a required check, whatever
 its severity. Run the same audit with `uv run --no-project .github/audit.py`.

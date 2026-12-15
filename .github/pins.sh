@@ -11,7 +11,9 @@
 # These are the pins Dependabot can't see: a version set in a shell script, a
 # YAML anchor or an env: block declares no dependency for it to match. They
 # stay pinned; this only says when upstream has moved. A tool pinned by hand
-# anywhere else needs a line at the bottom.
+# anywhere else needs a line at the bottom, unless another pin decides it: the
+# Python .github/build.sh names is uv's own build, from a list the uv pinned
+# here fixes, and CI's build job checks it against that list.
 #
 # A release counts once it is a week old, as Dependabot and uv wait a week
 # before taking one: a poisoned release is usually found and pulled within

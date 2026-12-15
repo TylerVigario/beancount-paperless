@@ -29,7 +29,9 @@ jobs:
           # one the action holds no checksum for. Held instead to a release a
           # week old that the action lists, and require-checksums fails a job
           # given one it does not. A bump edits this line; the Pins workflow
-          # opens an issue when there is a newer release a week old.
+          # opens an issue when there is a newer release a week old. A uv that
+          # offers a newer Python than .github/build.sh names fails the build
+          # job until PYTHON moves with it.
           version: &uv "0.13.12"
           require-checksums: true
       - run: uv run --locked ruff check
@@ -213,6 +215,25 @@ jobs:
         with:
           version: *uv
           require-checksums: true
+      # build.sh's PYTHON is uv's own build of CPython, and each uv offers a
+      # fixed list of those, so the pin falls behind only when the &uv line
+      # moves. A uv that offers a newer build of the same line fails here until
+      # PYTHON moves with it.
+      - name: Check build.sh's Python is the newest of its line that uv offers
+        run: |
+          set -euo pipefail
+          pinned=$(sed -n 's/^PYTHON=//p' .github/build.sh)
+          [ "$(printf '%s\n' "$pinned" | grep -c .)" = 1 ] \
+            || { echo "::error::build.sh has no single PYTHON line to read"; exit 1; }
+          newest=$(uv python list "${pinned%.*}" --only-downloads --output-format json \
+            | jq -r '.[] | select(.implementation == "cpython" and .variant == "default")
+                         | .version')
+          [ -n "$newest" ] \
+            || { echo "::error::uv offers no CPython ${pinned%.*} for build.sh's $pinned"; exit 1; }
+          echo "build.sh asks for CPython $pinned, and $(uv --version) offers $newest"
+          [ "$newest" = "$pinned" ] \
+            || { echo "::error::uv offers CPython $newest: move PYTHON in .github/build.sh to it"
+                 exit 1; }
       - run: sh .github/build.sh "$RUNNER_TEMP/first"
       - run: SOURCE_DATE_EPOCH="$(date +%s)" sh .github/build.sh "$RUNNER_TEMP/second"
       - name: Compare the two builds
