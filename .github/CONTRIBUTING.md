@@ -57,8 +57,9 @@ sh .github/build.sh dist
 That builds with the hatchling `uv.lock` holds, in the `build` dependency
 group, on uv's own build of the Python the script names, which uv downloads
 unless you have turned its downloads off. `uv build` works too, but with
-whichever hatchling `[build-system]` resolves to, so its files can differ from
-a release's.
+whichever hatchling `[build-system]` resolves to and whichever Python uv finds,
+so its files can differ from a release's: another build of the same Python
+can compress the same contents differently.
 
 A fix comes with a test that fails without it. The tests' fake Paperless server
 is in `tests/conftest.py`.

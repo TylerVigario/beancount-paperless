@@ -8,7 +8,9 @@
 # exactly:
 #
 #   uv         the `&uv` line in .github/workflows/ci.yml
-#   Python     PYTHON below, uv's own build of it, which that uv names
+#   Python     PYTHON below, uv's own build of it, which that uv names: the
+#              same version built elsewhere compresses the same files
+#              differently
 #   hatchling  uv.lock's build group, with what it needs, by hash
 #
 # Nothing is taken from the moment or the machine. SOURCE_DATE_EPOCH is unset,
