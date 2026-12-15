@@ -47,7 +47,10 @@ build-backend = "hatchling.build"
 path = "src/beancount_paperless/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
+# Each from the project's root. Hatchling reads these as .gitignore does, where a
+# pattern without a leading slash matches at any depth: "README.md" alone took
+# .github/rulesets/README.md too.
+include = ["/src", "/tests", "/README.md", "/LICENSE", "/pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
