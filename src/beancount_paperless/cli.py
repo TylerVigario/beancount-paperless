@@ -223,10 +223,17 @@ def extension(meta: dict) -> str:
 
 def _links_to(link: Path, source: Path) -> bool:
     """Whether link is a symbolic link to source. Windows reads a link back
-    with the prefix it stores it under, which names the same path."""
-    return (
-        link.is_symlink() and Path(os.readlink(link).removeprefix("\\\\?\\")) == source
-    )
+    by the name it stores it under, which names the same path: `\\\\?\\` before
+    a drive, and `\\\\?\\UNC\\` in place of a share's `\\\\`. CPython's
+    ntpath.realpath undoes both the same way."""
+    if not link.is_symlink():
+        return False
+    target = os.readlink(link)
+    if target.startswith("\\\\?\\UNC\\"):
+        target = "\\\\" + target[len("\\\\?\\UNC\\") :]
+    else:
+        target = target.removeprefix("\\\\?\\")
+    return Path(target) == source
 
 
 def _link(folder: Path, name: str, source: Path) -> None:
