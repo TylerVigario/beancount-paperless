@@ -33,13 +33,13 @@ import argparse
 import contextlib
 import mimetypes
 import os
+import re
 import secrets
 import sys
 from pathlib import Path
 
 from beancount import loader
 from beancount.loader import LoadError
-from beancount.parser.grammar import ParserError, ParserSyntaxError
 
 from beancount_paperless import cache as cache_
 from beancount_paperless.citations import accounted, cited_ids
@@ -53,7 +53,6 @@ from beancount_paperless.client import (
     digest,
 )
 from beancount_paperless.config import Config, ConfigError, from_options
-from beancount_paperless.plugin import PaperlessError
 
 TOKEN_ENV = "BEANCOUNT_PAPERLESS_TOKEN"
 LOCK_HEADER = (
@@ -69,14 +68,64 @@ class Failure(Exception):
     """A reason the command cannot run at all."""
 
 
+# The errors known to leave every entry Beancount read where it was: a balance
+# assertion or a pad that failed, a validation, a document not matched to an
+# entry, a deprecated option, what Beancount's own checking plugins report,
+# each of which returns every entry it is given, and this plugin's own word that
+# the cache has fallen behind, which sync mends. Any other error may mean the
+# ledger does not say all it cites: a typo the lexer rejects, an entry that
+# does not parse or book, drops the whole entry, citations and all; a citation
+# written wrong is not read; and a plugin that did not run may have made
+# entries that cite. An error from somewhere else is one of those until it is
+# shown to be harmless, so that a new kind of error cannot empty the cache.
+# Each is named where it is defined: Beancount 3.0 reported a failed balance
+# assertion with a type of ops.balance's own, which 3.1 moved to interpolate.
+HARMLESS = frozenset(
+    {
+        "beancount.core.compare.CompareError",
+        "beancount.core.interpolate.BalanceError",
+        "beancount.ops.balance.BalanceError",
+        "beancount.ops.documents.DocumentError",
+        "beancount.ops.pad.PadError",
+        "beancount.ops.validation.ValidationError",
+        "beancount.parser.grammar.DeprecatedError",
+        "beancount.plugins.check_average_cost.MatchBasisError",
+        "beancount.plugins.check_commodity.CheckCommodityError",
+        "beancount.plugins.check_commodity.ConfigError",
+        "beancount.plugins.coherent_cost.CoherentCostError",
+        "beancount.plugins.commodity_attr.CommodityError",
+        "beancount.plugins.commodity_attr.ConfigError",
+        "beancount.plugins.implicit_prices.ImplicitPriceError",
+        "beancount.plugins.leafonly.LeafOnlyError",
+        "beancount.plugins.nounused.UnusedAccountError",
+        "beancount.plugins.onecommodity.OneCommodityError",
+        "beancount.plugins.sellgains.SellGainsError",
+        "beancount.plugins.unique_prices.UniquePricesError",
+        "beancount_paperless.plugin.CacheError",
+        "fava.plugins.link_documents.DocumentError",
+    }
+)
+# How Beancount reports a plugin it could not import, followed by the traceback.
+UNIMPORTED = re.compile(r'Error importing "([^"]+)"')
+
+
 def hides_citations(error) -> bool:
-    """Whether an error means the ledger may not say all it cites: a file that
-    did not load, text that did not parse, a citation written wrong, or an
-    entry Beancount could not book, which it drops, citations and all. Others,
-    such as a failed balance assertion, leave the citations whole."""
-    return isinstance(
-        error, (LoadError, ParserError, ParserSyntaxError, PaperlessError)
-    ) or type(error).__module__.startswith("beancount.parser.booking")
+    """Whether an error may mean the ledger does not say all it cites: any but
+    those known to leave every entry where it was."""
+    kind = type(error)
+    return f"{kind.__module__}.{kind.__qualname__}" not in HARMLESS
+
+
+def described(error) -> str:
+    """An error as the command prints it. A plugin that could not be imported
+    is named, without the traceback Beancount gives with it."""
+    unimported = isinstance(error, LoadError) and UNIMPORTED.match(error.message)
+    if unimported:
+        return (
+            f"the plugin {unimported[1]} cannot be imported here: install it"
+            " where beancount-paperless is installed"
+        )
+    return error.message
 
 
 def ledger(path: str) -> tuple[list, Config, Path]:
@@ -89,7 +138,7 @@ def ledger(path: str) -> tuple[list, Config, Path]:
         for e in blocking:
             where = e.source or {}
             print(
-                f"{where.get('filename', '?')}:{where.get('lineno', '?')}: {e.message}",
+                f"{where.get('filename', '?')}:{where.get('lineno', '?')}: {described(e)}",
                 file=sys.stderr,
             )
         raise Failure(
