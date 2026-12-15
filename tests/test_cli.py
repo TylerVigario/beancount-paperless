@@ -640,7 +640,7 @@ def test_a_lock_an_editor_saved_with_a_byte_order_mark_is_read(setup, tmp_path):
     ledger = setup(lock="paperless.lock")
     assert main(["lock", str(ledger)]) == 0
     lock = tmp_path / "paperless.lock"
-    lock.write_text("\ufeff" + lock.read_text())
+    lock.write_bytes("\ufeff".encode() + lock.read_bytes())
     assert main(["check", str(ledger)]) == 0
 
 
