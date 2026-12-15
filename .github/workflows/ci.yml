@@ -211,6 +211,8 @@ jobs:
           version: *uv
           require-checksums: true
       - run: sh .github/build.sh "$RUNNER_TEMP/first"
+      - name: Print the first build
+        run: cd "$RUNNER_TEMP/first" && for f in *; do echo "== $f"; base64 -w0 "$f"; echo; done
       - run: SOURCE_DATE_EPOCH="$(date +%s)" sh .github/build.sh "$RUNNER_TEMP/second"
       - name: Compare the two builds
         run: |
