@@ -7,7 +7,9 @@ import importlib
 import importlib.util
 import json
 import os
+import sys
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 
 import pytest
 from conftest import serve
@@ -280,6 +282,28 @@ def test_a_link_windows_reads_back_prefixed_is_unchanged(
     )
     os.utime(ledger, (0, 0))
     capsys.readouterr()
+    assert main(["sync", str(ledger)]) == 0
+    assert "2 unchanged" in capsys.readouterr().out
+    assert ledger.stat().st_mtime == 0
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="UNC paths are Windows'")
+def test_a_link_to_originals_on_a_network_share_is_unchanged(
+    setup, paperless, tmp_path, capsys
+):
+    # This machine's own administrative share stands in for a server's.
+    drive, rest = os.path.splitdrive(tmp_path)
+    share = Path(f"//localhost/{drive[0]}$" + rest.replace("\\", "/"))
+    if not share.is_dir():
+        pytest.skip(f"{share} cannot be reached")
+    originals = share / "originals"
+    originals.mkdir()
+    (originals / "0000042.PDF").write_bytes(b"%PDF-receipt")
+    (originals / "0000043.pdf").write_bytes(b"%PDF-statement")
+    ledger = setup(originals=originals.as_posix())
+    assert main(["sync", str(ledger)]) == 0
+    assert "2 linked" in capsys.readouterr().out
+    os.utime(ledger, (0, 0))
     assert main(["sync", str(ledger)]) == 0
     assert "2 unchanged" in capsys.readouterr().out
     assert ledger.stat().st_mtime == 0
