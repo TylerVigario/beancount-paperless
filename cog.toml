@@ -1,0 +1,26 @@
+# cocogitto: one tool for the commit convention and the changelog it produces.
+#
+# The changelog is written from the commits at release time, never by hand, so it can
+# only say what the history says. The one exception is the first release, which reads
+# "Initial release.": a first release has nothing it changed from, and cog would list
+# the whole history for it (cocogitto/cocogitto#580; .github/write-changelog.sh).
+# `tag_prefix` because tags carry the `v` and version fields do not.
+#
+# No `ignore_merge_commits`: it would also switch off Lint main's report of a merge
+# reaching main. The release passes --ignore-merge-commits where it wants that.
+
+tag_prefix = "v"
+branch_whitelist = ["main"]
+
+[changelog]
+path = "CHANGELOG.md"
+template = "remote"
+remote = "github.com"
+owner = "TylerVigario"
+repository = "beancount-paperless"
+
+# The release records itself in a commit of its own, typed `release`. It is
+# bookkeeping about a release rather than a change to the package, and without this
+# line every regeneration lists it under the release it records.
+[commit_types]
+release = { changelog_title = "", omit_from_changelog = true }

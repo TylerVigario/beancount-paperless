@@ -6,6 +6,9 @@ on:
   pull_request:
   schedule:
     - cron: "17 6 * * 1"  # weekly, against the newest Beancount and Fava a week old
+  # The Release workflow calls this as its gate, so nothing is released that a
+  # merge would have refused.
+  workflow_call:
 
 permissions: {}
 
@@ -253,3 +256,21 @@ jobs:
           python="$GITHUB_WORKSPACE/.venv/bin/python"
           "$python" -c 'import sys, beancount_paperless as p; print(p.__file__); sys.exit("site-packages" not in p.__file__)'
           "$python" -m pytest
+
+  # Only the Release workflow writes the version, and main takes the commit that
+  # records it only once the release is published. A pull request that changes it
+  # fails here, and so does every pull request while a release is left half-done,
+  # until a Release run finishes it.
+  version:
+    name: The package's version is the one the last release wrote
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Every tag: the newest release is read from them.
+          fetch-depth: 0
+          persist-credentials: false
+      - run: sh .github/version-check.sh
