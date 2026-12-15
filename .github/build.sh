@@ -23,7 +23,7 @@ set -eu
 
 # The newest 3.14 the uv on ci.yml's &uv line offers. CI's build job fails
 # once a uv bump offers a newer one, until this moves with it.
-PYTHON=3.14.9
+PYTHON=3.14.10
 
 out=${1:?usage: sh .github/build.sh OUT_DIR}
 # A new directory or an empty one, so it holds this build and nothing older.
