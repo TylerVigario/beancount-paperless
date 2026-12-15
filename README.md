@@ -150,8 +150,9 @@ did not run may have made entries that cite. So a typo cannot unlock a document
 or empty the cache. Each proves the address and the token with one
 request before anything else, and says why a document is unavailable: no such
 document, one the token may not see, an ID now merged into another document as
-one of its versions, or a file Paperless has lost. Each exits 1 if any
-document failed, naming it, and 2 if it could not run.
+one of its versions, or a file Paperless has lost; or, if asking why fails,
+that the document was not found and what failed. Each exits 1 if any document
+failed, naming it, and 2 if it could not run.
 
 ## Configuration
 

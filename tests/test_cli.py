@@ -180,7 +180,15 @@ def test_sync_refuses_a_download_that_does_not_match(
             lambda p: p.forbidden.add(43),
             "Paperless 43: exists, but this token may not see it",
         ),
+        (
+            lambda p: (
+                p.documents.pop(43),
+                p.failing.add("/api/documents/43/metadata/"),
+            ),
+            "Paperless 43: not found, and asking Paperless why failed: HTTP 500",
+        ),
     ],
+    ids=["deleted", "forbidden", "asking why fails"],
 )
 def test_sync_says_why_a_document_is_unavailable(
     setup, paperless, tmp_path, capsys, arrange, expected

@@ -206,8 +206,9 @@ def explain(paperless: Paperless, doc: int, exc: ApiError) -> str:
             return paperless.why_missing(doc)
         except Unauthorized:
             raise Failure("Paperless refused the token") from None
-        except ApiError:
-            return "no such document"
+        except ApiError as why:
+            # Asking failed, so the 404 says only that it was not found.
+            return f"not found, and asking Paperless why failed: {why}"
     return str(exc)
 
 
