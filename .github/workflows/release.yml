@@ -99,9 +99,9 @@ name: Release
 # dispatching the run, and the token that can dispatch a run can approve it.
 #
 # SETUP, once, by the owner — recorded so it can be rebuilt:
-#   1. A GitHub App owned by TylerVigario, `beancount-paperless-release`. Repository
-#      permissions: Contents read and write, nothing else. Webhook off. Its name is the
-#      one decide looks up, below.
+#   1. A GitHub App owned by TylerVigario, `beancount-paperless-release` (App ID
+#      6225812). Repository permissions: Contents read and write, nothing else. Webhook
+#      off. Its name is the one decide looks up, below.
 #   2. Installed on beancount-paperless only. An installation does not follow a
 #      repository transfer; re-install after one.
 #   3. The `release` environment, deployments limited to main and no required reviewer,
@@ -111,8 +111,8 @@ name: Release
 #      first release makes the project: owner TylerVigario, repository
 #      beancount-paperless, workflow release.yml, environment release.
 #   5. The App the one bypass actor of main-protection (.github/rulesets/main.json) and
-#      of a ruleset that lets only it create a v tag, by its numeric App ID, both
-#      applied.
+#      of version-tag-protection (.github/rulesets/version-tag.json), by its numeric App
+#      ID, and both applied, with tag-protection (.github/rulesets/tag.json) beside them.
 #
 # A dry run needs none of that: decide and the gate run, and the entry goes to the run
 # summary. Nothing is written anywhere.
