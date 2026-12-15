@@ -170,8 +170,9 @@ Python each read a backslash as an escape.
 
 The token is never read from the ledger, never printed, and never written
 anywhere, and goes only to `url`: no redirect is followed, and one is named
-instead, so `url` can be set to where it leads. Nothing here writes to
-Paperless.
+instead, so `url` can be set to where it leads. A proxy the environment names
+(`https_proxy`, `http_proxy`, `no_proxy`) is used, as curl and Python's own
+tools use one. Nothing here writes to Paperless.
 
 ## Security
 
@@ -180,6 +181,11 @@ registers can be downloaded by anyone who can reach Fava, whatever Paperless's
 own permissions say. Fava serves only files a Document entry names, so this is
 limited to what the ledger cites or registers — but put Fava behind
 authentication, or use link mode, if that matters.
+
+The token is only as private as the way to `url`. Over `https://` only
+Paperless reads it, and a proxy on the way sees an encrypted tunnel. Over
+`http://` anything on the way can read it, a proxy the environment names
+included, so use https wherever the network between is not all yours.
 
 ## Verify a release
 

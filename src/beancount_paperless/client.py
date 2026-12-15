@@ -5,6 +5,11 @@ as `Authorization: Token ...` to Paperless's address and nowhere else, and is
 never printed, logged or written anywhere. No redirect is followed: one is
 named, so that `url` can be set to where it leads.
 
+A proxy the environment names (`https_proxy`, `http_proxy`, `no_proxy`) is
+used, as urllib, curl and requests all use one: where traffic goes on its way
+is the host's to say. Over https a proxy carries an encrypted tunnel and never
+sees the token; over http it can read it, as can anything else on the way.
+
 No API version is requested. Paperless answers with its own default, and the
 only field read here that differs between versions is `created`, a date from
 version 9 and a datetime before it; callers keep its first ten characters.
