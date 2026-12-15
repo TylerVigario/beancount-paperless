@@ -78,10 +78,13 @@ class Failure(Exception):
 # written wrong is not read; and a plugin that did not run may have made
 # entries that cite. An error from somewhere else is one of those until it is
 # shown to be harmless, so that a new kind of error cannot empty the cache.
+# Each is named where it is defined: Beancount 3.0 reported a failed balance
+# assertion with a type of ops.balance's own, which 3.1 moved to interpolate.
 HARMLESS = frozenset(
     {
         "beancount.core.compare.CompareError",
         "beancount.core.interpolate.BalanceError",
+        "beancount.ops.balance.BalanceError",
         "beancount.ops.documents.DocumentError",
         "beancount.ops.pad.PadError",
         "beancount.ops.validation.ValidationError",
