@@ -70,6 +70,9 @@ runs on a pull request, by its `name:`, so a red check names what failed:
 - `Every workflow and each action it runs are in actions.lock`.
 - `The sdist and wheel build as a release builds them, the same each time`,
   and `The tests pass against the wheel a release would publish`.
+- `The package's version is the one the last release wrote`: only the Release
+  workflow writes `__version__`, and while a release is left half-done every
+  pull request fails it until a Release run finishes that release.
 - `Every known vulnerability in uv.lock is fixed or set aside`: any advisory
   against a locked package fails it, whatever its severity, unless
   `.github/audit.toml` sets it aside with a reason and a date.

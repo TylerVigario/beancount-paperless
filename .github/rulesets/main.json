@@ -91,6 +91,9 @@
             "context": "The tests pass against the wheel a release would publish"
           },
           {
+            "context": "The package's version is the one the last release wrote"
+          },
+          {
             "context": "Analyze actions"
           },
           {

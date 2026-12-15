@@ -1,0 +1,712 @@
+name: Release
+
+# One manual run releases beancount-paperless: cocogitto derives the next version from the
+# commits since the last tag, the commits are linted, CI runs as the gate, the sdist and the
+# wheel are built and their provenance signed, the GitHub release is published with them,
+# which creates the tag, the same two files go to PyPI, and only then are the version and
+# CHANGELOG.md recorded on main.
+#
+# THE VERSION COMES FROM THE COMMITS. cocogitto's default bump rules decide it: a breaking
+# change bumps major from 1.0.0 on, `feat` minor, `fix` patch, and every other type (docs,
+# ci, chore, refactor, release) bumps nothing. Below 1.0.0, cocogitto sizes a commit by its
+# type alone, so a breaking `fix` bumps patch and a breaking `refactor` nothing
+# (cocogitto/cocogitto#584). When nothing since the last tag bumps, the run says so and
+# releases nothing. Which types bump is cog.toml's to change, not this file's.
+#
+# THE RUN MAY OVERRIDE THE STEP, and only the step. `bump` is auto by default: the commits
+# decide. patch, minor or major replaces how far the version moves from the last release,
+# so the next version is still one step past it: none can be skipped by a typo, and none
+# can name a release that already exists. An override still needs something to ship. With
+# nothing that bumps since the last tag there is nothing to release, whatever the step,
+# although cocogitto itself would bump an empty range.
+#
+# THE VERSION IS WRITTEN AT RELEASE, ONCE. __version__ in src/beancount_paperless/__init__.py,
+# which hatchling reads, holds the version last released, and 0.0.0 before the first. The
+# release writes the new one there, in the same commit as the changelog, and the tag names
+# that commit. No version is written before its release, and the immutable tag is what
+# freezes it after.
+#
+# THE ORDER. Publication is the step that cannot be taken back, so nothing on main says a
+# release exists before it does.
+#   decide   finds a release left half-done, or derives the version, checks it against the
+#            tree, runs cog check over the commits the changelog is built from, and
+#            previews the entry. No credentials.
+#   gate     ci.yml, called: nothing is released that a merge would refuse.
+#   build    skipped on a dry run. Writes the version and the changelog, and builds the
+#            sdist and the wheel by .github/build.sh, as every pull request does. It runs
+#            every tool the tree depends on, and holds no credential: no environment, no
+#            secret, a read-only token. It reports the tree it built from and each file's
+#            digest.
+#   sign     signs the build's provenance over those digests. It runs nothing of the
+#            tree's: no checkout, no tool.
+#   publish  checks each file against that provenance and mints the App token. Then it
+#            asks the forge to construct the commit that records the version and the
+#            changelog, on the commit this run built, without moving main (it does not
+#            push one); stops, with nothing published, if main has moved since; publishes
+#            the release on that commit with the two files and their provenance attached,
+#            which is what creates the tag; uploads the same two files to PyPI; and only
+#            then moves main to the commit, by fast-forward.
+#
+# EACH FILE SAYS WHERE IT CAME FROM. GitHub attests an immutable release itself, binding its
+# tag to its commit and each file to its digest: the files have not changed since they were
+# published. The provenance says where they came from: this workflow, on main, at the
+# commit the run started on. That is the release commit's parent, since the build comes
+# before the forge records the release. build runs uv, Python, hatchling and cocogitto,
+# none of them this repository's own, and any of them could sign anything as this workflow
+# in a job that can mint an identity token. So build reports its files' digests, sign
+# attests those and touches no file, and publish checks each file against the signed
+# provenance, by README's own command, before attaching it with them. Attached, it is
+# frozen with the release, where GitHub's stored copy can be deleted. A run that stops
+# after sign leaves an attestation of files no release carries, whose build artifacts
+# expire after a day.
+#
+# ONE FILE IN EVERY CHANNEL. PyPI gets the two files the release carries, checked against
+# the same provenance. Its upload signs a PEP 740 attestation for each, with this
+# workflow's identity, which PyPI shows as the file's provenance; PyPI takes one only with
+# its file, so it is made now or never. PyPI refuses a different file under a name it
+# already holds, and answers the same file again with success and changes nothing
+# (warehouse/forklift/legacy.py, _is_duplicate_file), so an upload run a second time is
+# harmless and the files there can only be these.
+#
+# PYPI TRUSTS THIS WORKFLOW, NOT A TOKEN. Its trusted publisher names this repository, this
+# file and the `release` environment, which admits only main: a run that leaves the
+# environment out, or runs from another branch, is refused the exchange. The job holds no
+# token to fall back on, and the token the exchange gives lasts minutes. PyPI cannot
+# refuse an API token for a project: it takes the upload and emails the owners that a
+# token was used where a trusted publisher is set (warehouse/forklift/legacy.py). So none
+# is ever made for this project.
+#
+# A RELEASE LEFT HALF-DONE IS FINISHED, NEVER INFERRED. A failure before publication leaves
+# no tag and main where it was, with at most an unreferenced commit, or a draft the next
+# run replaces: run again. A failure after it leaves the release published and main a
+# commit short, and perhaps PyPI without it. CI's version check then fails on every pull
+# request, so nothing merges and main stays where that commit can still fast-forward it.
+# Start a new run with auto. decide finds the newest tag off main, and publish uploads the
+# two files that release carries to PyPI, checked against the provenance it carries, and
+# moves main to it, with no gate and no build, only if the tag names the release's own
+# commit: made by the App and signed by GitHub, titled `release: v<version>`, its one
+# parent main, changing only CHANGELOG.md and __version__, to the tag's, and published as a
+# release by the App. A tag alone is not that evidence. Only the App may create a v tag,
+# by the tag rulesets, and this holds if they ever drift. Anything else stops the run, and
+# an override is refused until the release is finished.
+#
+# WHY AN APP. main takes no direct push, and recording the release writes main. The one
+# exemption is a GitHub App installed on this repository alone. Its credentials are
+# environment secrets on `release`, not repository secrets, and the environment admits
+# only main, so only the publish job running on main can reach them: a workflow on any
+# other branch cannot read them, however it is changed. There is no required reviewer.
+# With one maintainer it would confirm only what that maintainer already decided by
+# dispatching the run, and the token that can dispatch a run can approve it.
+#
+# SETUP, once, by the owner — recorded so it can be rebuilt:
+#   1. A GitHub App owned by TylerVigario, `beancount-paperless-release`. Repository
+#      permissions: Contents read and write, nothing else. Webhook off. Its name is the
+#      one decide looks up, below.
+#   2. Installed on beancount-paperless only. An installation does not follow a
+#      repository transfer; re-install after one.
+#   3. The `release` environment, deployments limited to main and no required reviewer,
+#      holding RELEASE_APP_CLIENT_ID (the Iv23li... Client ID, not the numeric App ID)
+#      and RELEASE_APP_PRIVATE_KEY as environment secrets.
+#   4. On PyPI, a trusted publisher for beancount-paperless, a pending one until the
+#      first release makes the project: owner TylerVigario, repository
+#      beancount-paperless, workflow release.yml, environment release.
+#   5. The App the one bypass actor of main-protection (.github/rulesets/main.json) and
+#      of a ruleset that lets only it create a v tag, by its numeric App ID, both
+#      applied.
+#
+# A dry run needs none of that: decide and the gate run, and the entry goes to the run
+# summary. Nothing is written anywhere.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: >-
+          The step from the last release: auto lets the commits decide;
+          patch, minor or major overrides them
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+        required: true
+      dry-run:
+        description: >-
+          Decide the version, preview the changelog and run the gate;
+          write nothing
+        type: boolean
+        default: false
+        required: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: Decide the version
+    runs-on: ubuntu-latest
+    # A job takes minutes at most. A hung step should fail rather than hold a runner, and the
+    # release, for six hours.
+    timeout-minutes: 15
+    outputs:
+      mode: ${{ steps.decide.outputs.mode }}
+      version: ${{ steps.decide.outputs.version }}
+      tag: ${{ steps.decide.outputs.tag }}
+      oid: ${{ steps.decide.outputs.oid }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Every tag: the derivation starts from the newest one.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up cocogitto
+        run: sh .github/setup-cog.sh
+
+      - name: Find a release left half-done
+        id: half
+        env:
+          REF: ${{ github.ref }}
+          # Read-only: whether the forge signed a commit, who made a release, and the App's
+          # account, are the forge's to say.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          [ "$REF" = refs/heads/main ] || fail "releases are cut from main, not $REF"
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          newest=$(git tag --list 'v*' | sed 's/^v//' | { grep -E "$semver" || true; } | sort -V | tail -1)
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          if [ -z "$newest" ] || git merge-base --is-ancestor "v$newest^{commit}" HEAD; then
+            echo "main records every release${newest:+, v$newest the newest}"
+            exit 0
+          fi
+          # The newest tag is off main: a release published and stopped before it moved main.
+          # main moves to it only if every mark of the release's own commit holds.
+          tag=v$newest
+          oid=$(git rev-parse "refs/tags/$tag^{commit}")
+          head=$(git rev-parse HEAD)
+          not() { fail "$tag is off main, on $oid, which is not its release's own commit: $*. Nothing was moved"; }
+          # The App's commits carry its bot account's noreply address, numbered by the account.
+          app=beancount-paperless-release
+          bot=$(gh api "users/$app%5Bbot%5D" --jq .id) || fail "the forge has no account for the App $app"
+          [ "$(git log -1 --format=%ae "$oid")" = "$bot+${app}[bot]@users.noreply.github.com" ] \
+            || not "the App did not author it"
+          [ "$(git log -1 --format='%cn <%ce>' "$oid")" = "GitHub <noreply@github.com>" ] \
+            || not "the forge did not commit it"
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$oid" --jq .commit.verification.verified)" = true ] \
+            || not "the forge did not sign it"
+          [ "$(git log -1 --format=%B "$oid")" = "release: $tag" ] || not "it is not titled release: $tag alone"
+          [ "$(git rev-list --parents -n 1 "$oid" | wc -w)" = 2 ] || not "it has more than one parent"
+          file=src/beancount_paperless/__init__.py
+          [ "$(git diff --name-only "$oid^" "$oid" | LC_ALL=C sort | paste -sd ' ')" = "CHANGELOG.md $file" ] \
+            || not "it changes more than the changelog and the version"
+          [ "$(git show "$oid:$file")" = "$(git show "$oid^:$file" | sed "s/^__version__ = \".*\"\$/__version__ = \"$newest\"/")" ] \
+            || not "its $file changes more than the version to $newest"
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '"\(.draft) \(.author.login)"')" \
+            = "false ${app}[bot]" ] || not "the App did not publish its release"
+          [ "$(git rev-parse "$oid^")" = "$head" ] \
+            || fail "$tag is published on $oid, its release's own commit, but main has moved past its parent, so main cannot take it by fast-forward. Nothing was moved"
+          {
+            echo "tag=$tag"
+            echo "oid=$oid"
+          } >> "$GITHUB_OUTPUT"
+
+      # As in CI: a version no release wrote is refused before one is derived. A release left
+      # half-done fails it, and is finished instead.
+      - name: The package's version is the one the last release wrote
+        if: steps.half.outputs.tag == ''
+        run: sh .github/version-check.sh
+
+      - name: Decide
+        id: decide
+        env:
+          # Through env, never pasted into the script: GitHub holds a choice to its
+          # options, and the step checks it anyway.
+          BUMP: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          NEWEST: ${{ steps.half.outputs.newest }}
+          HALF_TAG: ${{ steps.half.outputs.tag }}
+          HALF_OID: ${{ steps.half.outputs.oid }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          case "$BUMP" in
+            auto | patch | minor | major) ;;
+            *) printf '::error::bump is auto, patch, minor or major, not %q\n' "$BUMP"; exit 1 ;;
+          esac
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          tagged() { git rev-parse -q --verify "refs/tags/v$1" >/dev/null; }
+          newest=$NEWEST
+
+          if [ -n "$HALF_TAG" ]; then
+            # Finished at its own number before anything else is released: an override
+            # would derive a version from a main that does not record it.
+            [ "$BUMP" = auto ] \
+              || fail "$HALF_TAG is published and main does not record it yet: run with auto to finish it first; a $BUMP bump now would release past it"
+            {
+              echo "mode=finish"
+              echo "version=${HALF_TAG#v}"
+              echo "tag=$HALF_TAG"
+              echo "oid=$HALF_OID"
+            } >> "$GITHUB_OUTPUT"
+            if [ "$DRY_RUN" = true ]; then moves="A run that is not a dry run uploads its files to PyPI and moves main to it."; else moves="This run uploads its files to PyPI and moves main to it."; fi
+            echo "Finishing $HALF_TAG: it is published on $HALF_OID, its release's own commit, and main is that commit's parent. $moves" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # derive <auto|patch|minor|major> sets next to the version cocogitto gives, or
+          # to nothing. It prints the next version, or a sentence when nothing bumps;
+          # both exit 0, so the version is read from the output, not the status.
+          derive() {
+            out=$(cog bump "--$1" --dry-run 2>&1) || { printf '%s\n' "$out"; fail "cocogitto could not derive the next version"; }
+            next=$(printf '%s\n' "$out" | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | tail -1)
+          }
+
+          # The commits decide whether there is a release at all; an override only sizes
+          # the step. cocogitto would bump an empty range at a named level.
+          derive auto
+          if [ -z "$next" ]; then
+            printf '%s\n' "$out"
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "Nothing since ${newest:+v}${newest:-the first commit} bumps a version. No release, whatever the bump." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$BUMP" != auto ]; then
+            by_commits=$next
+            derive "$BUMP"
+            [ -n "$next" ] || fail "cocogitto gave no version for a $BUMP bump"
+            echo "The commits say $by_commits; the $BUMP override makes it $next." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          version=${next#v}
+          [[ "$version" =~ $semver ]] || fail "cocogitto derived something that is not a version: $version"
+          ! tagged "$version" || fail "v$version is already released, and a tag here is create-once"
+          echo "releasing $version; newest release so far: ${newest:-none}"
+          {
+            echo "mode=release"
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "newest=$newest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Every commit the changelog is built from follows the convention
+        if: steps.decide.outputs.mode == 'release'
+        env:
+          NEWEST: ${{ steps.decide.outputs.newest }}
+        run: |
+          set -euo pipefail
+          # The changelog is these commits grouped by type, and one that does not
+          # parse is left out of it without a word. So it is refused here instead.
+          if [ -n "$NEWEST" ]; then
+            cog check --ignore-merge-commits "v$NEWEST..HEAD"
+          else
+            cog check --ignore-merge-commits
+          fi
+
+      - name: Preview the changelog entry
+        if: steps.decide.outputs.mode == 'release'
+        env:
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The same script build runs, so the dry run proves it, and the entry
+          # previewed is the one that will be recorded: dated the day it runs, and
+          # cut from the whole-file render, since `cog changelog --at` gets a later
+          # release's compare link wrong (cocogitto/cocogitto#579).
+          notes=$(sh .github/write-changelog.sh "$TAG" CHANGELOG.md)
+          {
+            echo "### $TAG, as it will be recorded"
+            echo
+            printf '%s\n' "$notes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    needs: decide
+    if: needs.decide.outputs.mode == 'release'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    # A plain name, as publish's says why.
+    name: Build the release
+    needs: [decide, gate]
+    if: needs.decide.outputs.mode == 'release' && !inputs.dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Every tool the tree depends on runs here, so nothing here can sign or write: no
+    # environment, no secret, and a read-only token.
+    permissions:
+      contents: read
+    outputs:
+      tree: ${{ steps.record.outputs.tree }}
+      sums: ${{ steps.record.outputs.sums }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # cocogitto reads the commits since the last tag.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up cocogitto
+        run: sh .github/setup-cog.sh
+
+      - name: Read the uv that CI pins
+        id: uv
+        run: |
+          set -euo pipefail
+          # One pin, ci.yml's `&uv` line, which the gate ran with and the Pins workflow
+          # watches, so the release cannot build with another.
+          v=$(sed -n 's/^ *version: &uv "\([^"]*\)"$/\1/p' .github/workflows/ci.yml)
+          [ "$(printf '%s\n' "$v" | grep -c .)" = 1 ] \
+            || { echo "::error::ci.yml has no single &uv line to read uv's version from"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ steps.uv.outputs.version }}
+          require-checksums: true
+
+      - name: Write the version
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The one place a version is written: hatchling reads it from here.
+          file=src/beancount_paperless/__init__.py
+          sed -i "s/^__version__ = \".*\"$/__version__ = \"$VERSION\"/" "$file"
+          [ "$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$file")" = "$VERSION" ] \
+            || { echo "::error::could not set the version in $file"; exit 1; }
+
+      - name: Write the changelog and the release notes
+        env:
+          TAG: ${{ needs.decide.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # cog's full changelog, dated the day this runs, with the first release kept
+          # (cocogitto/cocogitto#579 and #580; see the script).
+          mkdir -p "$RUNNER_TEMP/release"
+          sh .github/write-changelog.sh "$TAG" CHANGELOG.md > "$RUNNER_TEMP/release/notes.md"
+          [ -s "$RUNNER_TEMP/release/notes.md" ] || { echo "::error::the changelog has no entry for $TAG"; exit 1; }
+
+      - name: Build the sdist and the wheel
+        # From this tree, now carrying the new version, by the script every pull request
+        # builds with: the release commit is checked to hold exactly this tree, so the files
+        # match the commit they are published on.
+        run: sh .github/build.sh "$RUNNER_TEMP/release/assets"
+
+      - name: Check what was built
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          cd "$RUNNER_TEMP/release/assets"
+          wheel=beancount_paperless-$VERSION-py3-none-any.whl
+          sdist=beancount_paperless-$VERSION.tar.gz
+          [ "$(find . -mindepth 1 | LC_ALL=C sort | paste -sd ' ')" = "./$wheel ./$sdist" ] \
+            || fail "the build is not the sdist and the wheel of $VERSION alone"
+          # The gate tested a build of this tree at the last release's version; this one
+          # carries the new version, in both.
+          unzip -p "$wheel" "beancount_paperless-$VERSION.dist-info/METADATA" | grep -qx "Version: $VERSION" \
+            || fail "the wheel's metadata does not say $VERSION"
+          tar -xzOf "$sdist" "beancount_paperless-$VERSION/PKG-INFO" | grep -qx "Version: $VERSION" \
+            || fail "the sdist's metadata does not say $VERSION"
+
+      - name: Record what was built
+        id: record
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The tree the files were built from, every file git does not ignore: the forge's
+          # release commit must hold exactly this tree. publish takes this checkout's
+          # CHANGELOG.md and __init__.py, the two files the release changes, to construct it.
+          git add -A
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+          cp CHANGELOG.md src/beancount_paperless/__init__.py "$RUNNER_TEMP/release/"
+          # Each file's digest, as sha256sum writes it: what sign attests.
+          cd "$RUNNER_TEMP/release/assets"
+          {
+            echo 'sums<<SUMS'
+            sha256sum "beancount_paperless-$VERSION-py3-none-any.whl" "beancount_paperless-$VERSION.tar.gz"
+            echo SUMS
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          # The release carries these files once published. A copy outlasting a run that
+          # stopped would be a build no release carries, with a signed provenance of its own.
+          retention-days: 1
+
+  sign:
+    # A plain name, as publish's says why.
+    name: Sign the release
+    needs: [decide, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # It runs nothing of the tree's: no checkout, no tool, and no file the build made, only
+    # the digests it reported.
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Write down the digests the build reported
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$SUMS" > "$RUNNER_TEMP/subjects"
+          # The two files a release attaches, each once, with a digest.
+          v=${VERSION//./\\.}
+          [ "$(grep -cxE "[0-9a-f]{64}  beancount_paperless-$v(-py3-none-any\.whl|\.tar\.gz)" "$RUNNER_TEMP/subjects")" = 2 ] \
+            && [ "$(wc -l < "$RUNNER_TEMP/subjects")" = 2 ] \
+            && [ "$(cut -c67- "$RUNNER_TEMP/subjects" | sort -u | wc -l)" = 2 ] \
+            || { echo "::error::the build did not report the sdist and the wheel of $VERSION"; exit 1; }
+          cat "$RUNNER_TEMP/subjects"
+
+      # SLSA build provenance, the action's default: this workflow, its run, its commit and
+      # its inputs, signed with the run's identity and recorded in the public transparency
+      # log.
+      - uses: actions/attest@v4.2.2
+        id: attest
+        with:
+          subject-checksums: ${{ runner.temp }}/subjects
+
+      - name: Name the provenance
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/provenance"
+          cp "$BUNDLE" "$RUNNER_TEMP/provenance/provenance.sigstore.json"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: provenance
+          path: ${{ runner.temp }}/provenance/provenance.sigstore.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    # A plain name: a skipped job's name is never evaluated, so an expression here
+    # would show as literal `${{ ... }}` on every dry run. The tag is in the run summary.
+    name: Publish the release
+    needs: [decide, build, sign]
+    # A run that finishes a release has no gate, build or signature: the commit it moves main
+    # to was gated as its parent by the run that published it, and adds only the version and
+    # the changelog, and the files it uploads are the release's own.
+    if: >-
+      !cancelled() && !inputs.dry-run &&
+      ((needs.decide.outputs.mode == 'release' && needs.sign.result == 'success') ||
+       needs.decide.outputs.mode == 'finish')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The App's secrets live here, readable only by a job running on main, and PyPI's
+    # trusted publisher names it.
+    environment: release
+    permissions:
+      # The App token does every write to the repository; GITHUB_TOKEN stays read-only.
+      contents: read
+      # Traded with PyPI for an upload token that lasts minutes, and signs each file's
+      # PEP 740 attestation.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        if: &releasing needs.decide.outputs.mode == 'release'
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8.0.2
+        if: *releasing
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - uses: actions/download-artifact@v8.0.2
+        if: *releasing
+        with:
+          name: provenance
+          path: ${{ runner.temp }}/provenance
+
+      - name: Fetch the files the release carries
+        if: needs.decide.outputs.mode == 'finish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          # What PyPI gets when a release is finished: the files the immutable release
+          # carries, and the provenance it carries, which the next step checks them against.
+          mkdir -p "$RUNNER_TEMP/release/assets" "$RUNNER_TEMP/provenance"
+          for f in "beancount_paperless-$VERSION-py3-none-any.whl" "beancount_paperless-$VERSION.tar.gz"; do
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$f" --dir "$RUNNER_TEMP/release/assets"
+          done
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern provenance.sigstore.json \
+            --dir "$RUNNER_TEMP/provenance"
+
+      - name: Check each file against its provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Out of a terminal, gh prints nothing when a check passes. Forced, the log shows
+          # what README says a pass prints.
+          GH_FORCE_TTY: "true"
+          NO_COLOR: "1"
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          # README's own check: each file was built by this workflow, run from main, and is
+          # one whose digest sign attested.
+          cd "$RUNNER_TEMP/release/assets"
+          wheel=beancount_paperless-$VERSION-py3-none-any.whl
+          sdist=beancount_paperless-$VERSION.tar.gz
+          [ "$(find . -mindepth 1 | LC_ALL=C sort | paste -sd ' ')" = "./$wheel ./$sdist" ] \
+            || { echo "::error::the files to publish are not the sdist and the wheel of $VERSION alone"; exit 1; }
+          for f in "$wheel" "$sdist"; do
+            gh attestation verify "$f" --bundle "$RUNNER_TEMP/provenance/provenance.sigstore.json" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref refs/heads/main
+          done
+
+      - name: Mint a token for the release App
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Construct the release commit, without moving main
+        id: commit
+        if: *releasing
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          BUILT: ${{ needs.build.outputs.tree }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          # Through the git data API: the forge builds the commit and signs it, as the request
+          # names no author, committer or signature. Its parent is the commit this run built,
+          # and nothing points at it yet, so a run that stops here leaves nothing anyone reads.
+          api="repos/$GITHUB_REPOSITORY/git"
+          head=$(git rev-parse HEAD)
+          version_file=src/beancount_paperless/__init__.py
+          # This checkout with the build's CHANGELOG.md and __init__.py is the tree the files
+          # were built from, or the build changed something else. The forge's tree differs
+          # from it if anything but those two changed.
+          cp "$RUNNER_TEMP/release/CHANGELOG.md" CHANGELOG.md
+          cp "$RUNNER_TEMP/release/__init__.py" "$version_file"
+          git add -A
+          [ "$(git write-tree)" = "$BUILT" ] \
+            || fail "this checkout with the build's CHANGELOG.md and __init__.py is not the tree the files were built from, $BUILT"
+          base=$(gh api "$api/commits/$head" --jq .tree.sha)
+          # Each file goes to the forge base64-encoded, so any file survives, and through a
+          # file, which no file's size can outgrow as it would a single argument.
+          for f in CHANGELOG.md "$version_file"; do
+            base64 -w0 "$f" > "$RUNNER_TEMP/contents.b64"
+            sha=$(jq -n --rawfile c "$RUNNER_TEMP/contents.b64" '{content: $c, encoding: "base64"}' \
+              | gh api "$api/blobs" --input - --jq .sha)
+            mode=$(git ls-files -s -- "$f" | cut -d' ' -f1)
+            jq -n --arg p "$f" --arg m "$mode" --arg s "$sha" '{path: $p, mode: $m, type: "blob", sha: $s}'
+          done | jq -s --arg b "$base" '{base_tree: $b, tree: .}' > "$RUNNER_TEMP/tree.json"
+          tree=$(gh api "$api/trees" --input "$RUNNER_TEMP/tree.json" --jq .sha)
+          [ "$tree" = "$BUILT" ] || fail "the forge's tree $tree is not the tree the files were built from, $BUILT"
+          jq -n --arg m "release: $TAG" --arg t "$tree" --arg p "$head" \
+            '{message: $m, tree: $t, parents: [$p]}' > "$RUNNER_TEMP/commit.json"
+          made=$(gh api "$api/commits" --input "$RUNNER_TEMP/commit.json" --jq '"\(.sha) \(.verification.verified)"')
+          oid=${made% *}
+          [ "${made#* }" = true ] || fail "the forge did not sign the release commit $oid"
+          echo "release commit: $oid, signed by the forge, on $head"
+          echo "oid=$oid" >> "$GITHUB_OUTPUT"
+
+      - name: Stop if main has moved
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          MODE: ${{ needs.decide.outputs.mode }}
+          TAG: ${{ needs.decide.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The release commit's parent is the commit this run checked out. A pull request
+          # merged since has moved main past it: the commit could no longer land, and the
+          # release would be published with nothing on main to record it. So nothing is
+          # published; run again, and it builds from where main now is.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [ "$head" != "$GITHUB_SHA" ] || exit 0
+          if [ "$MODE" = finish ]; then
+            echo "::error::main moved to $head during the run, past the parent of $TAG's commit, so main cannot take it by fast-forward. Nothing was moved."
+          else
+            echo "::error::main moved to $head during the run. Nothing was published; run again."
+          fi
+          exit 1
+
+      - name: Publish
+        if: *releasing
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          OID: ${{ steps.commit.outputs.oid }}
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          # A draft left by a failed run holds no tag yet; replace it.
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+          # Draft first, publish last: publication is where the tag is created, on
+          # the commit that records the release, and where immutability falls.
+          # The files and their provenance go up with the draft: once published, an immutable
+          # release takes no more assets.
+          a=$RUNNER_TEMP/release/assets
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
+            --target "$OID" --title "$TAG" --notes-file "$RUNNER_TEMP/release/notes.md" \
+            "$a/beancount_paperless-$VERSION-py3-none-any.whl" "$a/beancount_paperless-$VERSION.tar.gz" \
+            "$RUNNER_TEMP/provenance/provenance.sigstore.json"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          [ "$draft" = false ] || { echo "::error::$TAG is still a draft"; exit 1; }
+          named=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          [ "$named" = "$OID" ] || { echo "::error::$TAG names $named, not $OID"; exit 1; }
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          [ "$assets" = "beancount_paperless-$VERSION-py3-none-any.whl beancount_paperless-$VERSION.tar.gz provenance.sigstore.json" ] \
+            || { echo "::error::$TAG carries [$assets], not the sdist, the wheel and their provenance"; exit 1; }
+          echo "Published $TAG on $OID." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Put the files where PyPI's action reads them
+        run: |
+          set -euo pipefail
+          # The action runs in a container that sees the workspace, not the runner's temp
+          # directory. dist/ is ignored by git, and the release commit is made by now.
+          mkdir dist
+          cp "$RUNNER_TEMP"/release/assets/* dist/
+          ls -l dist
+
+      # Trusted publishing alone: no password is given, so there is no token to fall back
+      # on. The PEP 740 attestations are its default.
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          packages-dir: dist/
+          print-hash: true
+
+      - name: Move main to the release commit
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          OID: ${{ steps.commit.outputs.oid || needs.decide.outputs.oid }}
+        run: |
+          set -euo pipefail
+          # force=false: a fast-forward or nothing. The App's bypass takes it past main's
+          # pull request and its checks; main-history.json, which exempts nobody, still
+          # holds it to a fast-forward.
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" \
+            -f sha="$OID" -F force=false > /dev/null \
+            || { echo "::error::$TAG is published and main did not move to $OID. Start a new run with auto to finish it."; exit 1; }
+          echo "main records $TAG: it is at $OID." >> "$GITHUB_STEP_SUMMARY"

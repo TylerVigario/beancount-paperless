@@ -106,8 +106,9 @@ a pull request must be up to date with `main` to merge. A job added or renamed,
 or a matrix changed, changes `.github/rulesets/main.json` in the same pull
 request; `.github/rulesets/README.md` says how that is applied.
 
-The uv version is set once, on the `&uv` line in `.github/workflows/ci.yml`. It
-must be a version setup-uv has a checksum for, or every job fails.
+The uv version is set once, on the `&uv` line in `.github/workflows/ci.yml`,
+and the Release workflow reads it from there. It must be a version setup-uv
+has a checksum for, or every job fails.
 
 ## Dependencies
 
@@ -133,4 +134,15 @@ no more than three months out; that file says how.
 
 ## Releases
 
-Releases, and publishing to PyPI, are done by the maintainer.
+The maintainer releases, by running the Release workflow from `main`; a dry run
+writes nothing. It derives the version from the Conventional Commit types
+merged since the last release, runs CI, builds the sdist and the wheel with
+`.github/build.sh`, signs their provenance, publishes them as a GitHub release
+and on PyPI, and then records the version and `CHANGELOG.md` on `main`, in a
+commit of its own. The top of `.github/workflows/release.yml` says how, and
+what it does when a run stops part way.
+
+Nothing else writes the version: `__version__` in
+`src/beancount_paperless/__init__.py` is the newest release's, `0.0.0` before
+the first, and a required check fails a pull request that changes it. Don't
+edit `CHANGELOG.md` either; the release writes it.

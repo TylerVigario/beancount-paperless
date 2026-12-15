@@ -12,4 +12,4 @@ from beancount_paperless.plugin import paperless
 
 __all__ = ["paperless"]
 __plugins__ = ["paperless"]
-__version__ = "0.1.0"
+__version__ = "0.0.0"

@@ -16,7 +16,8 @@
 # Nothing is taken from the moment or the machine. SOURCE_DATE_EPOCH is unset,
 # so hatchling dates every file the same fixed day whenever it runs.
 #
-# CI builds this way on every pull request.
+# CI builds this way on every pull request, and the Release workflow builds a release
+# this way.
 
 set -eu
 
