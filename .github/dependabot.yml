@@ -10,7 +10,7 @@
 # alone. A security update is never held.
 #
 # The tools CI pins by hand are invisible to it; the Pins workflow reports
-# theirs.
+# theirs, and CI's build job holds the Python build.sh names to uv's pin.
 version: 2
 updates:
   - package-ecosystem: uv
