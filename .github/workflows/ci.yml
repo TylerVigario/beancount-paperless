@@ -192,3 +192,64 @@ jobs:
           require-checksums: true
           python-version: ${{ matrix.python }}
       - run: ${{ matrix.run }}
+
+  # The sdist and wheel built the way a release builds them. A rebuild from a
+  # release's tag must match it byte for byte, so the second build here runs
+  # with SOURCE_DATE_EPOCH set to the moment, which must not reach either file.
+  build:
+    name: The sdist and wheel build as a release builds them, the same each time
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: *uv
+          require-checksums: true
+      - run: sh .github/build.sh "$RUNNER_TEMP/first"
+      - run: SOURCE_DATE_EPOCH="$(date +%s)" sh .github/build.sh "$RUNNER_TEMP/second"
+      - name: Compare the two builds
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          diff -r first second
+          sha256sum first/* | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The tests read the package from the tree. This reads it from the wheel a
+  # release would publish, at the locked versions of everything else, and runs
+  # the tests the sdist carries, so a file the wheel or the sdist leaves out
+  # fails here and not after publication.
+  wheel:
+    name: The tests pass against the wheel a release would publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: *uv
+          require-checksums: true
+          python-version: "3.14"
+      - run: sh .github/build.sh "$RUNNER_TEMP/dist"
+      - name: Install the wheel, not the tree
+        run: |
+          set -euo pipefail
+          uv sync --locked --no-install-project
+          uv pip install --no-deps "$RUNNER_TEMP"/dist/*.whl
+      - name: Run the sdist's tests
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/sdist"
+          tar -xzf "$RUNNER_TEMP"/dist/*.tar.gz -C "$RUNNER_TEMP/sdist" --strip-components=1
+          cd "$RUNNER_TEMP/sdist"
+          python="$GITHUB_WORKSPACE/.venv/bin/python"
+          "$python" -c 'import sys, beancount_paperless as p; print(p.__file__); sys.exit("site-packages" not in p.__file__)'
+          "$python" -m pytest

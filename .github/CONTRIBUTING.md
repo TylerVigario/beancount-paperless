@@ -46,6 +46,21 @@ macOS and Windows. It also tests both ends of what `pyproject.toml` allows: the
 oldest Beancount on Python 3.11, and the newest release of everything that is at
 least a week old. Each run's header shows which Beancount and Fava it tested.
 
+CI also builds the sdist and the wheel the way a release does, twice, and
+fails unless both builds are the same to the byte. It then runs the tests
+against the wheel instead of the tree. To build them yourself:
+
+```sh
+sh .github/build.sh dist
+```
+
+That builds with the hatchling `uv.lock` holds, in the `build` dependency
+group, on uv's own build of the Python the script names, which uv downloads
+unless you have turned its downloads off. `uv build` works too, but with
+whichever hatchling `[build-system]` resolves to and whichever Python uv finds,
+so its files can differ from a release's: another build of the same Python
+can compress the same contents differently.
+
 A fix comes with a test that fails without it. The tests' fake Paperless server
 is in `tests/conftest.py`.
 

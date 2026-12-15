@@ -85,6 +85,12 @@
             "context": "The tests pass with the newest dependencies a week old"
           },
           {
+            "context": "The sdist and wheel build as a release builds them, the same each time"
+          },
+          {
+            "context": "The tests pass against the wheel a release would publish"
+          },
+          {
             "context": "Analyze actions"
           },
           {

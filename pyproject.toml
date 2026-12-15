@@ -32,6 +32,12 @@ beancount-paperless = "beancount_paperless.cli:main"
 # vulnerabilities; the fixed releases need 3.11.5. The Fava test is skipped
 # where Fava is absent.
 dev = ["pytest>=8", "ruff>=0.6", "fava>=1.31; python_full_version >= '3.11.5'"]
+# The build backend, held by uv.lock to one version and its hashes, which is
+# what `.github/build.sh` builds with: a different version of it lays the
+# same tree out differently, so a rebuild matches only by the same one.
+# `[build-system]` keeps the range anyone else may build with, and the build
+# fails if the locked version falls outside it.
+build = ["hatchling>=1.27"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
