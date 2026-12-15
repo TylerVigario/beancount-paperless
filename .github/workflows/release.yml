@@ -40,9 +40,10 @@ name: Release
 #   sign     signs the build's provenance over those digests. It runs nothing of the
 #            tree's: no checkout, no tool.
 #   publish  checks each file against that provenance and mints the App token. Then it
-#            asks the forge to construct the commit that records the version and the
-#            changelog, on the commit this run built, without moving main (it does not
-#            push one); stops, with nothing published, if main has moved since; publishes
+#            checks that the build's __init__.py changes only the version, and asks the
+#            forge to construct the commit that records the version and the changelog, on
+#            the commit this run built, without moving main (it does not push one);
+#            stops, with nothing published, if main has moved since; publishes
 #            the release on that commit with the two files and their provenance attached,
 #            which is what creates the tag; uploads the same two files to PyPI; and only
 #            then moves main to the commit, by fast-forward.
@@ -591,6 +592,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ needs.decide.outputs.tag }}
+          VERSION: ${{ needs.decide.outputs.version }}
           BUILT: ${{ needs.build.outputs.tree }}
         run: |
           set -euo pipefail
@@ -601,6 +603,12 @@ jobs:
           api="repos/$GITHUB_REPOSITORY/git"
           head=$(git rev-parse HEAD)
           version_file=src/beancount_paperless/__init__.py
+          # build runs every tool the tree depends on, so what it hands main is held to what
+          # it was asked to write: its __init__.py must be this checkout's with only the
+          # version rewritten, as a run finishing a release checks.
+          [ "$(cat "$RUNNER_TEMP/release/__init__.py")" \
+            = "$(sed "s/^__version__ = \".*\"\$/__version__ = \"$VERSION\"/" "$version_file")" ] \
+            || fail "the build's $version_file changes more than the version to $VERSION"
           # This checkout with the build's CHANGELOG.md and __init__.py is the tree the files
           # were built from, or the build changed something else. The forge's tree differs
           # from it if anything but those two changed.
