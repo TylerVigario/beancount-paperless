@@ -26,7 +26,6 @@ if [ -e "$out" ] && [ -n "$(ls -A "$out")" ]; then
     echo "$out is not empty" >&2
     exit 2
 fi
-unset SOURCE_DATE_EPOCH
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

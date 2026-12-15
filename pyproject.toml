@@ -46,6 +46,9 @@ build-backend = "hatchling.build"
 [tool.hatch.version]
 path = "src/beancount_paperless/__init__.py"
 
+[tool.hatch.build.targets.wheel]
+exclude = ["src/beancount_paperless/cli.py"]
+
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
 
