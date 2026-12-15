@@ -8,9 +8,9 @@ can be deleted and filled again at any time. A file is named by ID because
 Paperless renames documents whenever their fields change, and the ledger
 never holds a path.
 
-The folder is the cache's alone. `sync` refuses one that holds anything but
-a cache, and removes only files its own index named, so pointing `cache` at
-the wrong folder cannot cost a file.
+The folder is the cache's alone. `sync` refuses one that already holds files
+but no index of a cache, and removes only files its own index named, so
+pointing `cache` at the wrong folder cannot cost a file.
 """
 
 from __future__ import annotations

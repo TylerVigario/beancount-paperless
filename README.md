@@ -88,9 +88,10 @@ beancount-paperless sync books.beancount
 `sync` copies each document the ledger cites or registers — only those, not
 the whole library — through Paperless's API, checks each against the checksum
 Paperless recorded for it, and removes any the ledger has let go of. It
-refuses a folder that holds anything but its own cache, and removes only files
-it put there. When the cache changes it touches the ledger file, so Beancount's own
-cache and a running Fava both load again.
+refuses a folder that already holds files but no cache of its own, and once
+the folder is its cache it removes only files it put there, so a file of
+anyone else's left in it stays. When the cache changes it touches the ledger
+file, so Beancount's own cache and a running Fava both load again.
 
 The plugin then makes each citation a Document entry that Fava serves itself,
 under the account it belongs to and carrying `paperless-id`, `paperless-title`
