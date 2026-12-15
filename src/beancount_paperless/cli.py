@@ -205,9 +205,9 @@ def explain(paperless: Paperless, doc: int, exc: ApiError) -> str:
 
 def extension(meta: dict) -> str:
     suffix = Path(meta.get("original_filename") or "").suffix.lower()
-    if not cache_.EXTENSION.match(suffix):
+    if not cache_.EXTENSION.fullmatch(suffix):
         suffix = mimetypes.guess_extension(meta.get("original_mime_type") or "") or ""
-    return suffix if cache_.EXTENSION.match(suffix) else ".bin"
+    return suffix if cache_.EXTENSION.fullmatch(suffix) else ".bin"
 
 
 def _links_to(link: Path, source: Path) -> bool:
