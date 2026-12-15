@@ -250,9 +250,11 @@ release's own commit, which adds only the version and the changelog. PyPI shows
 each file's provenance as well, from an attestation the same workflow signs as
 it uploads.
 
-**That a rebuild matches.** In a clone of the tag, with uv at the version on
-the `&uv` line of its `.github/workflows/ci.yml`, `sh .github/build.sh dist`
-builds both files again, byte for byte.
+**That a rebuild matches.** In a clone of the tag, on Linux on x86_64, with uv
+at the version on the `&uv` line of its `.github/workflows/ci.yml`,
+`sh .github/build.sh dist` builds both files again, byte for byte. The release
+builds on Linux on x86_64, and that is the only system CI rebuilds on. The
+script doesn't run on Windows.
 
 ## License
 
