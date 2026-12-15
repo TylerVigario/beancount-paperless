@@ -84,10 +84,13 @@ match in the same pull request.
 - **One concern per pull request.** A fix and its test go together. An
   unrelated tidy-up goes in its own pull request.
 - **The title is a [Conventional Commit](https://www.conventionalcommits.org/)**:
-  `feat`, `fix`, `docs`, `test`, `ci`, `refactor` or `chore`, then what is true
-  once it lands. Pull requests are squash-merged, and the title becomes the
-  commit message. A required check refuses any other title, and runs again
-  when you edit it.
+  a type, then what is true once it lands. Two types mean something to a
+  release: `feat` moves the minor version and `fix` the patch. Any other type
+  cocogitto knows, such as `docs`, `test`, `ci`, `refactor` or `chore`, is a
+  label and moves neither. Pull requests are squash-merged, and the title
+  becomes the commit message. A required check, cocogitto's, refuses a title
+  that is not a Conventional Commit or whose type it does not know, and runs
+  again when you edit it.
 - **The description says what changed and how it was tested**, and closes the
   issue it fixes, for example `Closes #12`.
 - **When behaviour changes, update the README in the same pull request.**
