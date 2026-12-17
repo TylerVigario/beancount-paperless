@@ -8,6 +8,27 @@ verbatim. The first release, below the last, reads "Initial release.": it has no
 changed from. The release that makes it writes it there.
 
 - - -
+## [v0.1.1](https://github.com/TylerVigario/beancount-paperless/compare/v0.1.0..v0.1.1) - 2026-12-17
+#### Bug Fixes
+- read a link to originals on a network share back as Windows wrote it (#39) - ([0e635fe](https://github.com/TylerVigario/beancount-paperless/commit/0e635fe2e66f6fc73667c1567cbb3c440cb949b9)) - Tyler Vigario, Claude Opus 5.5
+- read a token file or lock an editor saved with a byte-order mark (#38) - ([dc69898](https://github.com/TylerVigario/beancount-paperless/commit/dc69898ddb198bf2798ce156065811c17d5acdcb)) - Tyler Vigario, Claude Opus 5.5
+- say what failed when asking why a document is missing fails (#37) - ([b09797e](https://github.com/TylerVigario/beancount-paperless/commit/b09797e607e96de2213a71062f85592c05ff58c2)) - Tyler Vigario, Claude Opus 5.5
+- write and read a lock row only whole (#36) - ([837a7de](https://github.com/TylerVigario/beancount-paperless/commit/837a7dedc78949973d60f713fff53bd95df0a46c)) - Tyler Vigario, Claude Opus 5.5
+- match each name and key whole, not up to a final newline (#35) - ([f3bb231](https://github.com/TylerVigario/beancount-paperless/commit/f3bb231122908a846040759843390d2e5480d08f)) - Tyler Vigario, Claude Opus 5.5
+- build the sdist from the root's files alone (#30) - ([0d712e2](https://github.com/TylerVigario/beancount-paperless/commit/0d712e23311d21d20a62e32a2d2b873b572f40f0)) - Tyler Vigario, Claude Opus 5.5
+#### Documentation
+- say a rebuild is shown to match on Linux on x86_64, and not run on Windows (#43) - ([e377770](https://github.com/TylerVigario/beancount-paperless/commit/e37777022fc2e9eee414df5b9b0b423384a00a95)) - Tyler Vigario, Claude Opus 5.5
+- say setup exits 1 where cocogitto's pin doesn't run (#42) - ([1a9df1e](https://github.com/TylerVigario/beancount-paperless/commit/1a9df1ecc467decdaab40e1f5f47c13c753bfcf4)) - Tyler Vigario, Claude Opus 5.5
+- say sync refuses a folder with files but no cache, not anything else (#41) - ([c07793a](https://github.com/TylerVigario/beancount-paperless/commit/c07793a34836febd707bb09c1f6358807434a11d)) - Tyler Vigario, Claude Opus 5.5
+- name feat and fix as the types that move the version, and the rest as labels (#40) - ([4b366f4](https://github.com/TylerVigario/beancount-paperless/commit/4b366f4fc21f90f84193b52cf71860a46f0c7017)) - Tyler Vigario, Claude Opus 5.5
+- say the token goes by the environment's proxy, and what http exposes (#34) - ([3e0684d](https://github.com/TylerVigario/beancount-paperless/commit/3e0684d0e942ec88f7f1b1b73e947a0840a61674)) - Tyler Vigario, Claude Opus 5.5
+- say Fava serves what the ledger registers too, in the security policy (#33) - ([bc05d62](https://github.com/TylerVigario/beancount-paperless/commit/bc05d62a778c21cd4722d4bb34e542339b9f4eab)) - Tyler Vigario, Claude Opus 5.5
+#### Continuous Integration
+- check build.sh's Python is the newest of its line the pinned uv offers (#44) - ([a85f160](https://github.com/TylerVigario/beancount-paperless/commit/a85f160fb70e05058c2a258d0f61f690dd3567ca)) - Tyler Vigario, Claude Opus 5.5
+- hold the release's version file to the version alone (#32) - ([da1c83b](https://github.com/TylerVigario/beancount-paperless/commit/da1c83bda38b1ba829ad2441b9260126f54f0a51)) - Tyler Vigario, Claude Opus 5.5
+- read the built metadata to the end when checking its version (#31) - ([0d713b0](https://github.com/TylerVigario/beancount-paperless/commit/0d713b09fa6dfb80b68c1325cfa1204c4559579c)) - Tyler Vigario, Claude Opus 5.5
+#### Miscellaneous Chores
+- Bump regex from 2026.12.6 to 2026.12.8 in the uv group (#45) - ([c822b80](https://github.com/TylerVigario/beancount-paperless/commit/c822b802fc19f4610afe8edb85fc9116fe53c5fa)) - dependabot[bot], dependabot[bot]
 
 - - -
 
