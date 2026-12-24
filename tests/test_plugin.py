@@ -117,6 +117,22 @@ def test_a_windows_path_with_backslashes_says_to_use_forward_slashes(
     )
 
 
+@pytest.mark.parametrize("key", ["cache", "originals", "lock", "token_file"])
+def test_a_relative_path_is_refused_where_the_ledgers_folder_is_unknown(
+    write_ledger, tmp_path, monkeypatch, key
+):
+    """Loaded as text, as Beancount loads an encrypted ledger."""
+    monkeypatch.chdir(tmp_path)
+    text = write_ledger(RECEIPT, {"url": URL, key: "paperless"}).read_text()
+    _, errors, _ = loader.load_string(text)
+    assert [m for m in messages(errors) if f"'{key}' must be a full path" in m]
+
+    full = (tmp_path / "paperless").as_posix()
+    text = write_ledger(RECEIPT, {"url": URL, key: full}).read_text()
+    _, errors, _ = loader.load_string(text)
+    assert not messages(errors)
+
+
 # Link mode
 
 

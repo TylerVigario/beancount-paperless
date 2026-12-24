@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import pytest
+from beancount.utils import encryption
 from conftest import serve
 
 from beancount_paperless import cli
@@ -425,6 +426,54 @@ def test_md5_where_it_is_refused_for_security(setup, paperless, monkeypatch):
 
 
 # Refusing to run
+
+
+@pytest.fixture
+def encrypted(setup, tmp_path, monkeypatch):
+    """An encrypted ledger, run from a folder that is not its own. Beancount
+    decrypts one and loads the text, so no plugin learns where it is."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    def make(**config):
+        plain = setup(**config)
+        text = plain.read_text(encoding="utf-8")
+        plain.unlink()
+        ledger = tmp_path / "books.beancount.gpg"
+        ledger.write_bytes(b"encrypted")
+        monkeypatch.setattr(encryption, "read_encrypted_file", lambda name: text)
+        return ledger
+
+    monkeypatch.setattr(
+        encryption, "is_encrypted_file", lambda name: str(name).endswith(".gpg")
+    )
+    return make
+
+
+@pytest.mark.parametrize("command", ["sync", "lock", "check"])
+def test_an_encrypted_ledger_with_a_relative_path_is_refused(
+    encrypted, tmp_path, capsys, command
+):
+    before = {"books.beancount.gpg", "elsewhere"}
+    ledger = encrypted(lock="paperless.lock")
+    assert main([command, str(ledger)]) == 2
+    err = capsys.readouterr().err
+    assert "'cache' must be a full path" in err and "encrypted" in err
+    assert {p.name for p in tmp_path.iterdir()} == before
+    assert not list((tmp_path / "elsewhere").iterdir())
+
+
+def test_an_encrypted_ledger_with_full_paths_works(encrypted, tmp_path):
+    ledger = encrypted(
+        cache=(tmp_path / "cache").as_posix(),
+        lock=(tmp_path / "paperless.lock").as_posix(),
+    )
+    for command in ("sync", "lock", "check"):
+        assert main([command, str(ledger)]) == 0
+    assert set(index(tmp_path)) == {"42", "43"}
+    assert len(lock_rows(tmp_path)) == 2
+    assert not list((tmp_path / "elsewhere").iterdir())
 
 
 def test_a_ledger_that_does_not_load_cleanly_is_refused(setup, tmp_path, capsys):

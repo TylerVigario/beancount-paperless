@@ -140,9 +140,10 @@ It needs a `url` or a `cache`; the commands need the `url`.
 | `lock` | The file `lock` writes and `check` proves. |
 | `token_file` | A file holding a Paperless API token. `BEANCOUNT_PAPERLESS_TOKEN` overrides it. |
 
-Relative paths are taken from the ledger's folder. Write paths with forward
-slashes, on Windows too (`'C:/Users/me/paperless'`), since Beancount and then
-Python each read a backslash as an escape.
+Relative paths are taken from the ledger's folder. An encrypted ledger needs full
+paths, since Beancount doesn't tell a plugin where one is. Write paths with
+forward slashes, on Windows too (`'C:/Users/me/paperless'`), since Beancount and
+then Python each read a backslash as an escape.
 
 ## Security
 

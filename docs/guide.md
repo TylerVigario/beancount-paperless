@@ -82,7 +82,8 @@ of anyone else's left in it stays. If one has the name a document needs, such as
 `43.pdf`, that document fails until the file is moved.
 
 When the cache changes, `sync` touches the ledger file, so Beancount's own cache
-and a running Fava both load again.
+and a running Fava both load again. Fava never reloads an encrypted ledger, so
+restart it instead.
 
 ### What Fava shows
 
