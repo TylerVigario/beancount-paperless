@@ -52,13 +52,20 @@ class Config:
     version: str = "original"
 
 
-def _path(value: object, key: str, base: Path) -> Path:
+def _path(value: object, key: str, base: Path | None) -> Path:
     if not isinstance(value, str) or not value:
         raise ConfigError(f"'{key}' must be a path")
     if any(ord(c) < 32 for c in value):
         raise ConfigError(f"'{key}' holds a control character; {SLASHES}")
     path = Path(os.path.expanduser(value))
-    return path if path.is_absolute() else base / path
+    if path.is_absolute():
+        return path
+    if base is None:
+        raise ConfigError(
+            f"'{key}' must be a full path, not {value!r}, in an encrypted ledger "
+            f"or any loaded as text: Beancount does not say what folder it is in"
+        )
+    return base / path
 
 
 def _url(value: object) -> str:
@@ -83,9 +90,10 @@ def _url(value: object) -> str:
     return value.rstrip("/")
 
 
-def parse(text: str | None, base: Path) -> Config:
+def parse(text: str | None, base: Path | None) -> Config:
     """The configuration a plugin line's string gives, with relative paths
-    taken from base, the folder of the ledger that carries the line."""
+    taken from base, the folder of the ledger that carries the line, and
+    refused where that is not known."""
     if not text:
         raise ConfigError(
             "beancount_paperless needs a configuration: at least a 'url' or "
@@ -137,8 +145,10 @@ def from_options(options_map: dict) -> Config:
     return parse(lines[0], base_of(options_map))
 
 
-def base_of(options_map: dict) -> Path:
-    """The folder of the ledger file, which relative paths are taken from."""
-    filename = options_map.get("filename") or ""
-    path = Path(filename)
-    return path.parent if path.is_file() else Path.cwd()
+def base_of(options_map: dict) -> Path | None:
+    """The folder of the ledger file, which relative paths are taken from, or
+    None for a ledger loaded as text. Beancount decrypts an encrypted ledger
+    and loads its text, so no plugin learns where it is; the folder a command
+    or Fava happens to run in is not it."""
+    path = Path(options_map.get("filename") or "")
+    return path.parent if path.is_file() else None
