@@ -797,6 +797,28 @@ def test_a_lock_naming_an_id_twice_is_refused(setup, tmp_path, capsys):
     assert "paperless.lock:6: a second row for Paperless 42" in capsys.readouterr().err
 
 
+def test_lock_refuses_to_accept_what_the_ledger_does_not_cite(
+    setup, paperless, tmp_path, capsys
+):
+    ledger = setup(lock="paperless.lock")
+    assert main(["lock", str(ledger)]) == 0
+    before = (tmp_path / "paperless.lock").read_bytes()
+    paperless.add_version(42, 50, b"%PDF-rotated")
+    capsys.readouterr()
+
+    wrong = ["--accept", "42", "--accept", "24", "--accept", "7"]
+    assert main(["lock", *wrong, str(ledger)]) == 2
+    out, err = capsys.readouterr()
+    assert "Paperless 7, 24;" in err and "42" not in err and not out
+    assert (tmp_path / "paperless.lock").read_bytes() == before
+
+    # A registered document is accepted as a cited one is.
+    both = ["--accept", "42", "--accept", "43"]
+    assert main(["lock", *both, str(ledger)]) == 0
+    assert "2 newly recorded" in capsys.readouterr().out
+    assert main(["check", str(ledger)]) == 0
+
+
 def test_lock_accept_keeps_the_row_when_it_cannot_fetch(setup, paperless, tmp_path):
     ledger = setup(lock="paperless.lock")
     assert main(["lock", str(ledger)]) == 0

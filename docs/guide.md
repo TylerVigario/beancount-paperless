@@ -142,7 +142,9 @@ beancount-paperless check books.beancount
 `check` proves every document cited or registered still exists and, with a lock,
 that it still holds that version and that file. When it doesn't, `check` says
 which it is: a newer version was added, the version cited was deleted, or the
-file is different. After looking, `lock --accept 42` records it again.
+file is different. After looking, `lock --accept 42` records it again. An ID the
+ledger doesn't cite or register, such as a mistyped one, is refused, and the lock
+stays as it was.
 
 Without a lock, `check` proves existence only.
 
