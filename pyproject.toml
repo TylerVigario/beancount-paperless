@@ -23,6 +23,14 @@ classifiers = [
 ]
 dependencies = ["beancount>=3"]
 
+# What PyPI's page links to, by the labels it knows.
+[project.urls]
+Documentation = "https://github.com/TylerVigario/beancount-paperless/blob/main/docs/guide.md"
+Source = "https://github.com/TylerVigario/beancount-paperless"
+Issues = "https://github.com/TylerVigario/beancount-paperless/issues"
+Changelog = "https://github.com/TylerVigario/beancount-paperless/blob/main/CHANGELOG.md"
+Security = "https://github.com/TylerVigario/beancount-paperless/security/policy"
+
 [project.scripts]
 beancount-paperless = "beancount_paperless.cli:main"
 
