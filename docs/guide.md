@@ -77,8 +77,9 @@ API. It copies only those, not the whole library. It checks each against the
 checksum Paperless recorded for it, and removes any the ledger has let go of.
 
 It refuses a folder that already holds files but no cache of its own. Once the
-folder is its cache it removes only files it put there, so a file of anyone
-else's left in it stays.
+folder is its cache it replaces and removes only files it put there, so a file
+of anyone else's left in it stays. If one has the name a document needs, such as
+`43.pdf`, that document fails until the file is moved.
 
 When the cache changes, `sync` touches the ledger file, so Beancount's own cache
 and a running Fava both load again.

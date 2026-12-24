@@ -121,15 +121,86 @@ def test_sync_refuses_a_folder_that_is_not_a_cache(setup, tmp_path, capsys):
     assert (tmp_path / "2025.beancount").exists()
 
 
-def test_sync_refuses_a_folder_whose_index_json_is_not_a_cache(setup, tmp_path, capsys):
+@pytest.mark.parametrize(
+    "theirs",
+    [
+        '{"pages": []}',
+        '{"documents": {"intro": {"title": "Intro"}}}',
+        '{"documents": {}, "version": 1}',
+        '{"documents": {"42": {"file": "42.pdf"}}, "version": 1}',
+    ],
+)
+def test_sync_refuses_a_folder_whose_index_json_is_not_a_cache(
+    setup, tmp_path, capsys, theirs
+):
     site = tmp_path / "site"
     site.mkdir()
-    (site / "index.json").write_text('{"pages": []}')
+    (site / "index.json").write_text(theirs)
     (site / "42.pdf").write_bytes(b"someone else's")
     assert main(["sync", str(setup(cache="site"))]) == 2
     assert "point 'cache' at a folder of its own" in capsys.readouterr().err
-    assert (site / "index.json").read_text() == '{"pages": []}'
+    assert (site / "index.json").read_text() == theirs
     assert (site / "42.pdf").read_bytes() == b"someone else's"
+
+
+@pytest.mark.parametrize("originals", [False, True])
+def test_sync_never_replaces_a_file_it_did_not_put_there(
+    setup, paperless, write_ledger, tmp_path, capsys, originals
+):
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "0000042.PDF").write_bytes(b"%PDF-receipt")
+    (media / "0000043.pdf").write_bytes(b"%PDF-statement")
+    config = {"originals": "media"} if originals else {}
+    only_42 = write_ledger(
+        BODY.split("2026-03-13")[0],
+        {"url": paperless.url, "cache": "cache", **config},
+    )
+    assert main(["sync", str(only_42)]) == 0
+    (tmp_path / "cache" / "43.pdf").write_bytes(b"someone else's")
+    ledger = setup(**config)
+    for _ in range(2):  # and no later sync takes it for its own
+        assert main(["sync", str(ledger)]) == 1
+        err = capsys.readouterr().err
+        assert "FAIL Paperless 43: " in err and "move it out of the cache" in err
+        assert (tmp_path / "cache" / "43.pdf").read_bytes() == b"someone else's"
+        assert set(index(tmp_path)) == {"42"}
+    (tmp_path / "cache" / "43.pdf").unlink()
+    assert main(["sync", str(ledger)]) == 0
+    assert (tmp_path / "cache" / "43.pdf").read_bytes() == b"%PDF-statement"
+
+
+def test_sync_keeps_its_copy_when_the_new_name_is_someone_elses(
+    setup, paperless, tmp_path, capsys
+):
+    ledger = setup()
+    assert main(["sync", str(ledger)]) == 0
+    (tmp_path / "cache" / "42.jpg").write_bytes(b"someone else's")
+    paperless.documents[42]["versions"][0].update(
+        original=b"\xff\xd8photo", filename="photo.jpg"
+    )
+    assert main(["sync", str(ledger)]) == 1
+    assert "42.jpg" in capsys.readouterr().err
+    assert (tmp_path / "cache" / "42.jpg").read_bytes() == b"someone else's"
+    assert index(tmp_path)["42"]["file"] == "42.pdf"
+    assert (tmp_path / "cache" / "42.pdf").read_bytes() == b"%PDF-receipt"
+
+
+def test_sync_takes_up_what_a_run_killed_before_its_index_left(setup, tmp_path, capsys):
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "index.json").write_text('{"documents": {}}')
+    (tmp_path / "cache" / "42.pdf").write_bytes(b"%PDF-receipt")
+    assert main(["sync", str(setup())]) == 0
+    assert "1 fetched, 0 linked, 1 unchanged" in capsys.readouterr().out
+    assert set(index(tmp_path)) == {"42", "43"}
+
+
+def test_sync_mends_a_file_of_its_own_that_was_changed(setup, tmp_path):
+    ledger = setup()
+    assert main(["sync", str(ledger)]) == 0
+    (tmp_path / "cache" / "42.pdf").write_bytes(b"cut sho")
+    assert main(["sync", str(ledger)]) == 0
+    assert (tmp_path / "cache" / "42.pdf").read_bytes() == b"%PDF-receipt"
 
 
 def test_sync_never_writes_through_a_leftover_link(setup, tmp_path):
@@ -151,10 +222,10 @@ def test_an_interrupted_sync_leaves_a_cache_the_next_one_takes_up(
     ledger = setup()
     fetch = cli.fetch
 
-    def interrupted(paperless, cfg, doc, tally):
+    def interrupted(paperless, cfg, doc, *args):
         if doc == 43:
             raise KeyboardInterrupt
-        return fetch(paperless, cfg, doc, tally)
+        return fetch(paperless, cfg, doc, *args)
 
     monkeypatch.setattr(cli, "fetch", interrupted)
     with pytest.raises(KeyboardInterrupt):

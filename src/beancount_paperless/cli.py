@@ -246,7 +246,23 @@ def _link(folder: Path, name: str, source: Path) -> None:
         raise
 
 
-def fetch(paperless: Paperless, cfg: Config, doc: int, tally: dict) -> dict:
+def _someone_elses(target: Path, checksum: str) -> bool:
+    """Whether something the index does not name is at target, and is not the
+    document. A run killed before it wrote its index leaves files no index
+    names, but each is the document, so the next run takes it up."""
+    if not os.path.lexists(target):
+        return False
+    try:
+        return digest(target.read_bytes(), algorithm(checksum)) != checksum
+    except OSError:
+        return True
+
+
+def fetch(
+    paperless: Paperless, cfg: Config, doc: int, tally: dict, named: str | None
+) -> dict:
+    """Put a document in the cache, and give its row of the index. `named` is
+    the file the index names for it now: any other is not sync's to replace."""
     info = paperless.document(doc)
     meta = paperless.metadata(doc)
     archive = cfg.version == "archive" and bool(meta.get("has_archive_version"))
@@ -256,6 +272,11 @@ def fetch(paperless: Paperless, cfg: Config, doc: int, tally: dict) -> dict:
         checksum, name = meta["original_checksum"], f"{doc}{extension(meta)}"
     algo = algorithm(checksum)
     target = cfg.cache / name
+    if name != named and _someone_elses(target, checksum):
+        raise ApiError(
+            f"{target} is in the way, and sync did not put it there; move it"
+            f" out of the cache"
+        )
     media = meta.get("media_filename")
     if cfg.originals and not archive and media:
         # The name is the server's: a file it names must be in its folder.
@@ -310,7 +331,8 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
     try:
         for doc in sorted(cited_ids(entries)):
             try:
-                documents[str(doc)] = fetch(paperless, cfg, doc, tally)
+                named = old.get(str(doc), {}).get("file")
+                documents[str(doc)] = fetch(paperless, cfg, doc, tally, named)
                 continue
             except ApiError as exc:
                 failed.append(f"Paperless {doc}: {explain(paperless, doc, exc)}")
