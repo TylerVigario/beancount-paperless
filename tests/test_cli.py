@@ -888,3 +888,37 @@ def test_check_without_a_lock_proves_existence(setup, paperless, capsys):
     del paperless.documents[42]
     assert main(["check", str(ledger)]) == 1
     assert "Paperless 42: no such document" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("v2", [False, True], ids=["paperless 3", "paperless 2"])
+@pytest.mark.parametrize("lock", [None, "paperless.lock"], ids=["no lock", "locked"])
+def test_check_names_a_document_whose_file_paperless_has_lost(
+    setup, paperless, capsys, lock, v2
+):
+    paperless.v2 = v2
+    ledger = setup(**({"lock": lock} if lock else {}))
+    if lock:
+        assert main(["lock", str(ledger)]) == 0
+    assert main(["check", str(ledger)]) == 0
+    paperless.lost.add(42)
+    paperless.requests.clear()
+    capsys.readouterr()
+    assert main(["check", str(ledger)]) == 1
+    out, err = capsys.readouterr()
+    assert err == "FAIL Paperless 42: Paperless has the document but not its file\n"
+    assert "1 failed" in out
+    assert not [r for r in paperless.requests if "/download/" in r]
+
+
+def test_check_does_not_call_a_file_lost_that_paperless_gives_no_word_of(
+    setup, paperless, monkeypatch
+):
+    metadata = Paperless.metadata
+
+    def silent(self, doc, version=None):
+        answer = metadata(self, doc, version)
+        del answer["original_size"]
+        return answer
+
+    monkeypatch.setattr(Paperless, "metadata", silent)
+    assert main(["check", str(setup())]) == 0

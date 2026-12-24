@@ -19,10 +19,12 @@ anything else.
          the version cited and its checksum. --accept ID records an ID again,
          after a change to it has been looked at; one the ledger does not cite
          or register is refused.
-  check  Prove every such document still exists and, with a lock, still
-         holds the version and the file it was cited for. Paperless can add a
-         version to a document, or put a new file behind an ID; a citation is
-         only as good as this.
+  check  Prove Paperless still has every such document and its file and, with
+         a lock, still holds the version and the file it was cited for.
+         Paperless can add a version to a document, or put a new file behind
+         an ID; a citation is only as good as this. It goes by the checksum
+         Paperless recorded, and fetches a file only where a lock was made
+         with another algorithm.
 
 Every one exits 1 if any document failed, naming each, and 2 if it could not
 run at all.
@@ -46,6 +48,7 @@ from beancount_paperless import cache as cache_
 from beancount_paperless.citations import accounted, cited_ids
 from beancount_paperless.client import (
     ALGORITHMS,
+    NO_FILE,
     ApiError,
     Forbidden,
     Missing,
@@ -539,6 +542,8 @@ def check(entries: list, cfg: Config, paperless: Paperless) -> int:
                 problem = None
             else:
                 problem = verify(paperless, doc, pinned.get(doc))
+            if problem is None and paperless.lost(doc):
+                problem = NO_FILE
         except ApiError as exc:
             problem = explain(paperless, doc, exc)
         except UNEXPECTED as exc:

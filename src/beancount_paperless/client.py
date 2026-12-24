@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 
 ALGORITHMS = {64: "sha256", 32: "md5"}
+NO_FILE = "Paperless has the document but not its file"
 
 
 class ApiError(RuntimeError):
@@ -123,6 +124,11 @@ class Paperless:
         query = f"?version={version}" if version else ""
         return self._json(f"/documents/{doc}/metadata/{query}")
 
+    def lost(self, doc: int) -> bool:
+        """Whether Paperless has lost the document's file: its metadata then
+        gives the file no size. Nothing is downloaded."""
+        return self.metadata(doc).get("original_size", 0) is None
+
     def root(self, doc: int) -> int:
         """The document an ID is now a version of."""
         answer = self._json(f"/documents/{doc}/root/")
@@ -153,7 +159,7 @@ class Paperless:
         except Missing:
             pass
         else:
-            return "Paperless has the document but not its file"
+            return NO_FILE
         try:
             self.metadata(doc)
         except Forbidden:
