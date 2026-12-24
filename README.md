@@ -120,7 +120,7 @@ in full.
 |---|---|
 | `beancount-paperless sync <ledger>` | Copies the documents the ledger cites or registers into the cache, and removes those it has let go of. |
 | `beancount-paperless lock <ledger>` | Records each one's version and checksum in the `lock` file. |
-| `beancount-paperless check <ledger>` | Proves each one still exists and, with a lock, is unchanged. |
+| `beancount-paperless check <ledger>` | Proves Paperless still has each one and its file and, with a lock, that its version and checksum are the ones recorded. |
 
 Each needs the token, and exits 0 if all is well, 1 if any document failed, and
 2 if it could not run. The guide says

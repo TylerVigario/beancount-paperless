@@ -5,7 +5,7 @@ versions, newest first, each its own ID with the root's ID the oldest; a
 version's own ID answers on /metadata/, /download/ and /root/ but not on the
 document's own page; a document the token may not see is a 404 on its page
 and a 403 elsewhere; a document whose file is gone from disk is a 404 on its
-download. With `v2 = True` it is Paperless 2 instead: no versions, and MD5
+download, and its metadata gives the file no size. With `v2 = True` it is Paperless 2 instead: no versions, and MD5
 checksums.
 """
 
@@ -93,11 +93,12 @@ class FakePaperless:
                     return doc, v
         return None
 
-    def metadata(self, v: dict) -> dict:
+    def metadata(self, v: dict, lost: bool = False) -> dict:
         archive = v["archive"]
         media = v["media"]  # True for the usual name, False for none, or a name
         return {
             "original_checksum": v["checksum"] or self.checksum(v["original"]),
+            "original_size": None if lost else len(v["original"]),
             "original_filename": v["filename"],
             "original_mime_type": "application/pdf",
             "media_filename": media
@@ -180,7 +181,7 @@ def _handler(fake: FakePaperless):
             elif pk == doc:
                 v = d["versions"][0]
             if rest == ["metadata"]:
-                return self._json(fake.metadata(v))
+                return self._json(fake.metadata(v, lost=doc in fake.lost))
             if rest == ["root"]:
                 return self._json({"root_id": doc})
             if rest == ["download"]:

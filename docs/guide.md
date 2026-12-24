@@ -139,14 +139,21 @@ beancount-paperless check books.beancount
 
 `lock` records the version each document was cited at and its file's checksum.
 
-`check` proves every document cited or registered still exists and, with a lock,
-that it still holds that version and that file. When it doesn't, `check` says
-which it is: a newer version was added, the version cited was deleted, or the
-file is different. After looking, `lock --accept 42` records it again. An ID the
-ledger doesn't cite or register, such as a mistyped one, is refused, and the lock
-stays as it was.
+`check` proves Paperless still has every document cited or registered, and its
+file, and, with a lock, that it still holds that version and that file. When it
+doesn't, `check` says which it is: a newer version was added, the version cited
+was deleted, or the file is different.
 
-Without a lock, `check` proves existence only.
+After looking, `lock --accept 42` records it again. An ID the ledger doesn't cite
+or register, such as a mistyped one, is refused, and the lock stays as it was.
+
+Without a lock, `check` proves only that Paperless has the document and its file.
+
+`check` goes by the checksum Paperless recorded, and doesn't download each file to
+work it out again. So it doesn't notice a file damaged or altered on Paperless's
+own disk. Paperless's
+[sanity checker](https://docs.paperless-ngx.com/administration/#sanity-checker)
+finds those.
 
 A lock naming an ID twice, as a merge that kept both sides would, is refused
 until one row is chosen.
