@@ -17,7 +17,8 @@ anything else.
          cache and a running Fava both load again.
   lock   Record in the `lock` file, for each such document not yet in it,
          the version cited and its checksum. --accept ID records an ID again,
-         after a change to it has been looked at.
+         after a change to it has been looked at; one the ledger does not cite
+         or register is refused.
   check  Prove every such document still exists and, with a lock, still
          holds the version and the file it was cited for. Paperless can add a
          version to a document, or put a new file behind an ID; a citation is
@@ -445,6 +446,14 @@ def lock(entries: list, cfg: Config, paperless: Paperless, accept: list[int]) ->
         raise Failure("the plugin line needs a 'lock' file to write")
     have = read_lock(cfg.lock)
     cited = cited_ids(entries)
+    # Most likely a mistyped ID: passed over, the document meant would be left
+    # as it was, and the run would say nothing failed.
+    unknown = sorted(set(accept) - cited)
+    if unknown:
+        raise Failure(
+            f"--accept: the ledger does not cite or register Paperless "
+            f"{', '.join(map(str, unknown))}; the lock is unchanged"
+        )
     rows, failed, added = {}, [], 0
     for doc in sorted(cited):
         if doc in have and doc not in accept:
