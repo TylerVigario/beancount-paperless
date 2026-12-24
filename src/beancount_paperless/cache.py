@@ -9,8 +9,8 @@ Paperless renames documents whenever their fields change, and the ledger
 never holds a path.
 
 The folder is the cache's alone. `sync` refuses one that already holds files
-but no index of a cache, and removes only files its own index named, so
-pointing `cache` at the wrong folder cannot cost a file.
+but no index of a cache, and replaces and removes only files its own index
+named, so pointing `cache` at the wrong folder cannot cost a file.
 """
 
 from __future__ import annotations
@@ -38,16 +38,21 @@ def _valid(doc: object, document: object) -> bool:
     )
 
 
+def _read(cache: Path) -> dict:
+    """The index as it stands, or nothing if there is no readable one."""
+    try:
+        index = json.loads((cache / INDEX).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return index if isinstance(index, dict) else {}
+
+
 def load(cache: Path) -> dict[str, dict] | None:
     """The cached documents by ID, or None if the cache has no readable index.
 
     An entry that does not name a file of its own, `<ID>.<ext>` in the cache
     folder, is dropped, so an index edited by hand can point nowhere else."""
-    try:
-        index = json.loads((cache / INDEX).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    documents = index.get("documents") if isinstance(index, dict) else None
+    documents = _read(cache).get("documents")
     if not isinstance(documents, dict):
         return None
     return {
@@ -99,7 +104,12 @@ def path(cache: Path, document: dict) -> Path:
 
 def foreign(cache: Path) -> list[str]:
     """What is in the folder, if it is not a cache: one with no index of a
-    cache's own -- an `index.json` of anything else is someone else's."""
-    if not cache.is_dir() or load(cache) is not None:
+    cache's own -- an `index.json` of anything else is someone else's. A
+    cache's own holds what `save` writes and nothing more: `documents` alone,
+    empty or with a document in it."""
+    if not cache.is_dir():
+        return []
+    index = _read(cache)
+    if set(index) == {"documents"} and (index["documents"] == {} or load(cache)):
         return []
     return sorted(p.name for p in cache.iterdir() if not p.name.startswith("."))
