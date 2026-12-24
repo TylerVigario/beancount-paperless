@@ -56,10 +56,10 @@ name: Release
 # none of them this repository's own, and any of them could sign anything as this workflow
 # in a job that can mint an identity token. So build reports its files' digests, sign
 # attests those and touches no file, and publish checks each file against the signed
-# provenance, by README's own command, before attaching it with them. Attached, it is
-# frozen with the release, where GitHub's stored copy can be deleted. A run that stops
-# after sign leaves an attestation of files no release carries, whose build artifacts
-# expire after a day.
+# provenance, by docs/verify-a-release.md's own command, before attaching it with them.
+# Attached, it is frozen with the release, where GitHub's stored copy can be deleted. A
+# run that stops after sign leaves an attestation of files no release carries, whose build
+# artifacts expire after a day.
 #
 # ONE FILE IN EVERY CHANNEL. PyPI gets the two files the release carries, checked against
 # the same provenance. Its upload signs a PEP 740 attestation for each, with this
@@ -559,14 +559,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # Out of a terminal, gh prints nothing when a check passes. Forced, the log shows
-          # what README says a pass prints.
+          # what docs/verify-a-release.md says a pass prints.
           GH_FORCE_TTY: "true"
           NO_COLOR: "1"
           VERSION: ${{ needs.decide.outputs.version }}
         run: |
           set -euo pipefail
-          # README's own check: each file was built by this workflow, run from main, and is
-          # one whose digest sign attested.
+          # docs/verify-a-release.md's own check: each file was built by this workflow, run
+          # from main, and is one whose digest sign attested.
           cd "$RUNNER_TEMP/release/assets"
           wheel=beancount_paperless-$VERSION-py3-none-any.whl
           sdist=beancount_paperless-$VERSION.tar.gz

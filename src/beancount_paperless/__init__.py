@@ -5,7 +5,7 @@
 An entry cites a document as `paperless: 42`. The plugin turns each citation
 into a link to the document in Paperless, and, with a cache that
 `beancount-paperless sync` fills, into a document Fava opens itself. See
-README.md for the whole of it.
+README.md and docs/guide.md for the whole of it.
 """
 
 from beancount_paperless.plugin import paperless

@@ -3,8 +3,9 @@
 A Beancount plugin and a small command line tool: a ledger cites documents
 kept in Paperless-ngx by ID, `paperless: N`, and the plugin links each one to
 Paperless or, from a cache `sync` fills, makes it a document Fava opens.
-`README.md` is the user's account of it; the module docstrings are the
-mechanism.
+`README.md` and `docs/` are the user's account of it; the module docstrings
+are the mechanism. PyPI shows the README too, so its links and images are
+full addresses.
 
 ## Rules
 

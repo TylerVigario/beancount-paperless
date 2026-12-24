@@ -1,23 +1,48 @@
 # beancount-paperless
 
-Cite the documents you keep in [Paperless-ngx](https://docs.paperless-ngx.com/)
-from a [Beancount](https://beancount.github.io/) ledger, by document ID, and
-open them from [Fava](https://beancount.github.io/fava/).
+[![CI](https://github.com/TylerVigario/beancount-paperless/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TylerVigario/beancount-paperless/actions/workflows/ci.yml?query=branch%3Amain)
+[![PyPI version](https://img.shields.io/pypi/v/beancount-paperless)](https://pypi.org/project/beancount-paperless/)
+[![Python versions](https://img.shields.io/pypi/pyversions/beancount-paperless)](https://pypi.org/project/beancount-paperless/)
+[![License](https://img.shields.io/pypi/l/beancount-paperless)](https://github.com/TylerVigario/beancount-paperless/blob/main/LICENSE)
+
+**Cite the documents you keep in [Paperless-ngx](https://docs.paperless-ngx.com/)
+from your [Beancount](https://beancount.github.io/) ledger, and open them from
+[Fava](https://beancount.github.io/fava/).**
+
+Put a document's Paperless ID on the entry it belongs to:
 
 ```beancount
-plugin "beancount_paperless" "{'url': 'https://paperless.example.com'}"
-
 2026-03-07 * "Hardware store" "Cable and connectors"
   paperless: 42
   Expenses:Materials        64.98 USD
   Liabilities:Card
 ```
 
-A citation is the document's Paperless ID, never a path: Paperless renames
-and re-files a document whenever its fields change, and an ID does not move.
+Fava then links the entry to its receipt:
 
-Beancount 3, Python 3.11 or later. Written against Paperless-ngx 3; the
-checksums and API of Paperless-ngx 2 are handled too.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TylerVigario/beancount-paperless/main/docs/images/fava-journal-dark.png">
+  <img alt="Fava's journal. Under each entry are its Paperless ID, a link to the document in Paperless, and a link to a PDF." src="https://raw.githubusercontent.com/TylerVigario/beancount-paperless/main/docs/images/fava-journal-light.png">
+</picture>
+
+*Fava's journal in copy mode, with metadata and postings shown.
+`paperless-url` opens the document in Paperless, and `42.pdf` opens a copy
+that Fava serves.*
+
+## Why
+
+- **Citations that don't break.** A citation is the document's ID, never a
+  path. Paperless renames and re-files a document whenever its fields change,
+  and its ID stays the same.
+- **Nothing is fetched while the ledger loads.** It loads the same with
+  Paperless switched off.
+- **Documents inside Fava, if you want them.** Keep a copy of what the ledger
+  cites, and Fava shows it as its own.
+- **Proof that a document hasn't changed.** Record each cited document's
+  version and checksum, and check them whenever you like.
+- **A place for documents with no entry.** Register one with the reason, so
+  every document is either cited or explained.
+- **Read-only.** Nothing here writes to Paperless.
 
 ## Install
 
@@ -25,54 +50,52 @@ checksums and API of Paperless-ngx 2 are handled too.
 pip install beancount-paperless
 ```
 
-Install it where Fava and any other plugin the ledger loads are installed. Its
-commands load the ledger as Beancount does, and refuse one with a plugin they
-cannot import, since entries that plugin would have made may cite.
+Install it in the same environment as Fava and any other plugin your ledger
+loads. It needs Beancount 3 and Python 3.11 or later. It is written against
+Paperless-ngx 3, and handles Paperless-ngx 2 too.
 
-The `plugin` line must be in the top-level ledger file: Beancount ignores
-plugin lines in included files.
+## Quick start
 
-## Citing
+1. Add the plugin to your top-level ledger file, with your Paperless address.
+   Beancount ignores plugin lines in included files.
 
-- `paperless: 42` on an entry, or on one posting when the document belongs
-  to that posting alone.
-- More than one: `paperless-2: 43`, `paperless-3: 44`, … — the way Fava reads
-  `document-2:`.
-- An ID is a bare whole number. `paperless: "42"`, `paperless: 42.0` and
-  `paperless: TRUE` are errors on their entry, and so is a key that looks
-  meant as a citation and is not, such as `paperless2:`.
+   ```beancount
+   plugin "beancount_paperless" "{'url': 'https://paperless.example.com'}"
+   ```
 
-A document no entry can carry — a statement with no balance assertion, a bill
-for nothing, a receipt for a purchase the ledger never recorded — can be
-registered instead, with why, so every document is either cited or explained:
+2. Cite a document by its ID, the number after `/documents/` in its address in
+   Paperless: `paperless: 42`.
 
-```beancount
-2026-03-13 custom "paperless-uncited" 43 Liabilities:Card "statement; no assertion this cycle"
-```
+3. Open the ledger in Fava. The entry's metadata now has a link to the
+   document; turn on **Metadata** in the journal to see it.
 
-The account is optional, but must be one the ledger opens. A document both
-cited and registered is an error. In copy mode a registered document is shown
-under its account, tagged `#uncited`, and left unlinked, so Fava's journal
-shows it there.
+That is link mode. To open documents inside Fava as well, use
+[copy mode](#link-mode-and-copy-mode).
 
-## Link mode — the default
+## Citing documents
 
-With only a `url`, each citation gains a link to its document's page in
-Paperless, which Fava shows as a link:
+| To cite | Write |
+|---|---|
+| a document | `paperless: 42` on the entry |
+| more than one | `paperless-2: 43`, `paperless-3: 44`, and so on |
+| a document that belongs to one posting | `paperless: 42` on that posting |
+| a document no entry can carry | `2026-03-13 custom "paperless-uncited" 43 Liabilities:Card "why"` |
 
-```beancount
-  paperless: 42
-  paperless-url: "https://paperless.example.com/documents/42"   ; added
-```
+A wrong citation is an error on its entry, and never stops the ledger loading.
+[Citing](https://github.com/TylerVigario/beancount-paperless/blob/main/docs/guide.md#citing)
+in the guide has every rule.
 
-Nothing is copied and nothing is fetched while the ledger loads, so the
-ledger loads the same with Paperless switched off. Opening a link goes through
-Paperless's own login, so its users and permissions still decide who sees what.
-If Paperless is served under a subpath, include it in `url`.
+## Link mode and copy mode
 
-## Copy mode — documents inside Fava
+| | Link mode, the default | Copy mode |
+|---|---|---|
+| **Set** | `url` | `url` and `cache` |
+| **A citation opens** | the document's page in Paperless | that page, or a copy inside Fava |
+| **Who can open it** | whoever Paperless lets in | anyone who can reach Fava |
+| **To keep it current** | nothing to do | run `beancount-paperless sync` |
 
-Add a `cache`, a folder of its own, and fill it:
+To turn copy mode on, add a `cache`, a folder of its own, and load Fava's
+`link_documents` after the plugin:
 
 ```beancount
 plugin "beancount_paperless" "{'url': 'https://paperless.example.com',
@@ -80,183 +103,86 @@ plugin "beancount_paperless" "{'url': 'https://paperless.example.com',
 plugin "fava.plugins.link_documents"
 ```
 
+Then fill the cache, with an API token from Paperless:
+
 ```sh
-export BEANCOUNT_PAPERLESS_TOKEN=...   # or 'token_file' on the plugin line
+export BEANCOUNT_PAPERLESS_TOKEN=...
 beancount-paperless sync books.beancount
 ```
 
-`sync` copies each document the ledger cites or registers — only those, not
-the whole library — through Paperless's API, checks each against the checksum
-Paperless recorded for it, and removes any the ledger has let go of. It
-refuses a folder that already holds files but no cache of its own, and once
-the folder is its cache it removes only files it put there, so a file of
-anyone else's left in it stays. When the cache changes it touches the ledger
-file, so Beancount's own cache and a running Fava both load again.
+Read [Security](#security) first if anyone else can reach your Fava. The guide
+covers [copy mode](https://github.com/TylerVigario/beancount-paperless/blob/main/docs/guide.md#copy-mode)
+in full.
 
-The plugin then makes each citation a Document entry that Fava serves itself,
-under the account it belongs to and carrying `paperless-id`, `paperless-title`
-and `paperless-url`, and adds `document-paperless-42: "42.pdf"` to the citing
-entry or posting, which Fava shows as a link. `link_documents`, loaded after
-it, links each entry and its document both ways and tags the document
-`#linked` — which Fava's journal hides by default. Citations on postings open
-from Fava 1.31 on.
+## Commands
 
-With the cache in place, a citation it cannot serve is an error that `sync`
-mends: an ID the cache does not hold, because it is wrong or was cited since
-the last `sync`, or a file gone from the cache. A cache with no index judges
-nothing, so the ledger loads clean where Paperless cannot be reached.
+| Command | What it does |
+|---|---|
+| `beancount-paperless sync <ledger>` | Copies the documents the ledger cites or registers into the cache, and removes those it has let go of. |
+| `beancount-paperless lock <ledger>` | Records each one's version and checksum in the `lock` file. |
+| `beancount-paperless check <ledger>` | Proves each one still exists and, with a lock, is unchanged. |
 
-**Which account a document is shown under.** A citation on a posting: that
-posting's account. On a balance assertion: its account. On a transaction: the
-account a balance assertion elsewhere cites the same document for — it is
-that account's statement — or else the first income or expense the entry
-records, or else its first posting. Cite on the posting to choose. A document
-is dated as Paperless dates it, but never before its account opens.
-
-**On the same machine as Paperless**, `'originals': '/path/to/media/documents/originals'`
-makes `sync` link to Paperless's own files instead of copying them, after
-checking them against Paperless's checksums. Paperless renames a file when its
-fields change; until the next `sync`, that citation is an error.
-
-`'version': 'archive'` takes Paperless's searchable PDF instead of the
-original as it was given, where Paperless made one.
-
-## Proving what is cited
-
-```sh
-beancount-paperless lock  books.beancount        # with 'lock': 'paperless.lock'
-beancount-paperless check books.beancount
-```
-
-Paperless can add a version to a document — rotating a page does — or put a
-new file behind an ID. `lock` records, in the `lock` file committed beside the
-ledger, the version each document was cited at and its file's checksum.
-`check` proves every document cited or registered still exists, and with a
-lock, that it still holds that version and that file, saying which of these it
-is when not: a newer version was added, the version cited was deleted, or the
-file is different. After looking, `lock --accept 42` records it again. Without
-a lock, `check` proves existence only. A lock naming an ID twice, as a merge
-that kept both sides would, is refused until one row is chosen.
-
-A lock made before Paperless 3, which recomputed every checksum as SHA-256,
-still holds: where the algorithms differ, `check` fetches the file and hashes
-it the old way.
-
-Each command refuses a ledger with any error but those known to leave every
-entry in place: a failed balance assertion or pad, a validation, a document not
-matched to an entry, what Beancount's own checking plugins report, and a cache
-behind the ledger, which `sync` mends. Any other may hide what the ledger
-cites: a typo can drop its whole entry, citations and all, and a plugin that
-did not run may have made entries that cite. So a typo cannot unlock a document
-or empty the cache. Each proves the address and the token with one
-request before anything else, and says why a document is unavailable: no such
-document, one the token may not see, an ID now merged into another document as
-one of its versions, or a file Paperless has lost; or, if asking why fails,
-that the document was not found and what failed. Each exits 1 if any document
-failed, naming it, and 2 if it could not run.
+Each needs the token, and exits 0 if all is well, 1 if any document failed, and
+2 if it could not run. The guide says
+[what `lock` and `check` prove](https://github.com/TylerVigario/beancount-paperless/blob/main/docs/guide.md#proving-what-is-cited).
 
 ## Configuration
 
+Everything is set on the `plugin` line, for the plugin and the commands alike.
+It needs a `url` or a `cache`; the commands need the `url`.
+
 | Key | |
 |---|---|
-| `url` | Paperless's address. Citations link to it; the command line reaches its API there. |
-| `cache` | Where `sync` keeps the documents cited and registered. Turns on copy mode. |
-| `originals` | Paperless's originals folder, when on the same machine: link, do not copy. |
-| `version` | `original` (the default) or `archive`. |
+| `url` | Paperless's address, with the subpath if it is served under one. Citations link to it, and the commands reach its API there. |
+| `cache` | The folder where `sync` keeps the documents cited and registered. Turns on copy mode. |
+| `originals` | Paperless's originals folder, when it is on the same machine: `sync` links to the files there instead of copying them. |
+| `version` | `original`, the file as it was given to Paperless (the default), or `archive`, Paperless's searchable PDF. |
 | `lock` | The file `lock` writes and `check` proves. |
 | `token_file` | A file holding a Paperless API token. `BEANCOUNT_PAPERLESS_TOKEN` overrides it. |
 
 Relative paths are taken from the ledger's folder. Write paths with forward
-slashes, on Windows too — `'C:/Users/me/paperless'` — since Beancount and then
+slashes, on Windows too (`'C:/Users/me/paperless'`), since Beancount and then
 Python each read a backslash as an escape.
-
-The token is never read from the ledger, never printed, and never written
-anywhere, and goes only to `url`: no redirect is followed, and one is named
-instead, so `url` can be set to where it leads. A proxy the environment names
-(`https_proxy`, `http_proxy`, `no_proxy`) is used, as curl and Python's own
-tools use one. Nothing here writes to Paperless.
 
 ## Security
 
-Fava has no login of its own. In copy mode, every document the ledger cites or
-registers can be downloaded by anyone who can reach Fava, whatever Paperless's
-own permissions say. Fava serves only files a Document entry names, so this is
-limited to what the ledger cites or registers — but put Fava behind
-authentication, or use link mode, if that matters.
+**Copy mode opens documents to anyone who can reach Fava.** Fava has no login
+of its own, so every document the ledger cites or registers can be downloaded
+there, whatever Paperless's own permissions say. Fava serves only files a
+Document entry names, so it is limited to those. If that matters, put Fava
+behind authentication, or use link mode.
 
-The token is only as private as the way to `url`. Over `https://` only
-Paperless reads it, and a proxy on the way sees an encrypted tunnel. Over
-`http://` anything on the way can read it, a proxy the environment names
-included, so use https wherever the network between is not all yours.
+**The token goes only to `url`.** It is never read from the ledger, never
+printed and never written anywhere. No redirect is followed: one is named
+instead, so `url` can be set to where it leads. A proxy the environment names
+(`https_proxy`, `http_proxy`, `no_proxy`) is used, as curl and Python's own
+tools use one.
 
-## Verify a release
+**Use https wherever the network between is not all yours.** Over `https://`
+only Paperless reads the token, and a proxy on the way sees an encrypted tunnel.
+Over `http://` anything on the way can read it, a proxy the environment names
+included.
 
-Each release on GitHub carries the sdist and the wheel, the same two files PyPI
-has, and their provenance. The [GitHub CLI](https://cli.github.com/), `gh`,
-checks a file wherever you got it, signed in (`gh auth login`). Below, the
-wheel of a release `v<version>`; the sdist,
-`beancount_paperless-<version>.tar.gz`, is checked the same way.
+To report a vulnerability, see the
+[security policy](https://github.com/TylerVigario/beancount-paperless/blob/main/.github/SECURITY.md).
 
-**That the file is one the release published.** GitHub attests each release as
-it is published, binding its tag to its commit and each file to its digest, and
-the release can change neither after.
+## Documentation
 
-```sh
-gh release verify-asset v<version> beancount_paperless-<version>-py3-none-any.whl \
-  --repo TylerVigario/beancount-paperless
-```
+- [Guide](https://github.com/TylerVigario/beancount-paperless/blob/main/docs/guide.md):
+  every rule for citing, copy mode, and proving what is cited.
+- [Verify a release](https://github.com/TylerVigario/beancount-paperless/blob/main/docs/verify-a-release.md):
+  check that a file is one a release published, and where it was built.
+- [Changelog](https://github.com/TylerVigario/beancount-paperless/blob/main/CHANGELOG.md):
+  what changed in each release.
 
-A pass prints:
+## Contributing
 
-```text
-Calculated digest for beancount_paperless-<version>-py3-none-any.whl: sha256:<the file's digest>
-Resolved tag v<version> to sha1:<the commit the tag names>
-Loaded attestation from GitHub API
-
-✓ Verification succeeded! beancount_paperless-<version>-py3-none-any.whl is present in release v<version>
-```
-
-**That the Release workflow built it, run from `main`.** The workflow signs the
-build's provenance for each file it publishes. GitHub keeps a copy, and the
-release attaches it as `provenance.sigstore.json`.
-
-```sh
-gh attestation verify beancount_paperless-<version>-py3-none-any.whl \
-  --repo TylerVigario/beancount-paperless \
-  --signer-workflow TylerVigario/beancount-paperless/.github/workflows/release.yml \
-  --source-ref refs/heads/main
-```
-
-In a terminal, a pass ends:
-
-```text
-✓ Verification succeeded!
-
-The following 1 attestation matched the policy criteria
-
-- Attestation #1
-  - Build repo:..... TylerVigario/beancount-paperless
-  - Build workflow:. .github/workflows/release.yml@refs/heads/main
-  - Signer repo:.... TylerVigario/beancount-paperless
-  - Signer workflow: .github/workflows/release.yml@refs/heads/main
-```
-
-Out of a terminal it prints nothing when it passes: its exit status is the
-answer, 0 for a pass, and 1, with the reason, for anything else.
-
-The provenance names the commit the workflow ran on, which is the parent of the
-commit the tag names. The release builds its files before GitHub records the
-release's own commit, which adds only the version and the changelog. PyPI shows
-each file's provenance as well, from an attestation the same workflow signs as
-it uploads.
-
-**That a rebuild matches.** In a clone of the tag, on Linux on x86_64, with uv
-at the version on the `&uv` line of its `.github/workflows/ci.yml`,
-`sh .github/build.sh dist` builds both files again, byte for byte. The release
-builds on Linux on x86_64, and that is the only system CI rebuilds on. The
-script doesn't run on Windows.
+[Report a problem or suggest something](https://github.com/TylerVigario/beancount-paperless/issues/new/choose),
+or read the
+[contributing guide](https://github.com/TylerVigario/beancount-paperless/blob/main/.github/CONTRIBUTING.md)
+to change it yourself.
 
 ## License
 
-GPL-2.0-or-later. A Beancount plugin runs inside Beancount, which is
-GPL-2.0-only.
+[GPL-2.0-or-later](https://github.com/TylerVigario/beancount-paperless/blob/main/LICENSE).
+A Beancount plugin runs inside Beancount, which is GPL-2.0-only.
