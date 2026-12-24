@@ -8,6 +8,19 @@ verbatim. The first release, below the last, reads "Initial release.": it has no
 changed from. The release that makes it writes it there.
 
 - - -
+## [v0.1.2](https://github.com/TylerVigario/beancount-paperless/compare/v0.1.1..v0.1.2) - 2026-12-24
+#### Bug Fixes
+- check fails a document whose file Paperless has lost (#52) - ([b37cf06](https://github.com/TylerVigario/beancount-paperless/commit/b37cf067beaf2c2284dca2d78a6bbb5c5ce0e472)) - Tyler Vigario, Claude Opus 5.6
+- lock refuses to accept a document the ledger does not cite (#51) - ([17fd689](https://github.com/TylerVigario/beancount-paperless/commit/17fd6897fedf91fcb149e60d744b08b90b2812b6)) - Tyler Vigario, Claude Opus 5.6
+- refuse a relative path in an encrypted ledger, whose folder is unknown (#50) - ([714f590](https://github.com/TylerVigario/beancount-paperless/commit/714f5906b90689c69350af2ac859fc2217fb51ae)) - Tyler Vigario, Claude Opus 5.6
+- sync replaces only files it put in the cache (#49) - ([580d27d](https://github.com/TylerVigario/beancount-paperless/commit/580d27dc0684b60ff2c1a3802fd2cd82afd91540)) - Tyler Vigario, Claude Opus 5.6
+#### Documentation
+- make the README a landing page, and move its detail to docs/ (#47) - ([a8a2fa7](https://github.com/TylerVigario/beancount-paperless/commit/a8a2fa7ce7fef5e16aced81ef4327d1aead94fdd)) - Tyler Vigario, Claude Opus 5.6
+#### Build system
+- link PyPI's page to the guide, source, issues, changelog and security policy (#48) - ([45b32b9](https://github.com/TylerVigario/beancount-paperless/commit/45b32b9a26eed72b7a06ed21af0367f2dffd33d3)) - Tyler Vigario, Claude Opus 5.6
+
+- - -
+
 ## [v0.1.1](https://github.com/TylerVigario/beancount-paperless/compare/v0.1.0..v0.1.1) - 2026-12-17
 #### Bug Fixes
 - read a link to originals on a network share back as Windows wrote it (#39) - ([0e635fe](https://github.com/TylerVigario/beancount-paperless/commit/0e635fe2e66f6fc73667c1567cbb3c440cb949b9)) - Tyler Vigario, Claude Opus 5.5
