@@ -5,4 +5,4 @@ contact_links:
     about: Report it privately, as the security policy says, not in an issue.
   - name: How to use beancount-paperless
     url: https://github.com/TylerVigario/beancount-paperless#readme
-    about: Installing it, citing documents, link and copy mode, and every setting are in the README.
+    about: Installing it, citing documents, link and copy mode, and every setting are in the README, and the guide it links to has the detail.

@@ -1,6 +1,7 @@
 # Contributing to beancount-paperless
 
-This guide is for changing beancount-paperless. Using it is covered in the README.
+This guide is for changing beancount-paperless. Using it is covered in the README
+and in `docs/`.
 
 ## Set up
 
@@ -97,7 +98,10 @@ match in the same pull request.
   again when you edit it.
 - **The description says what changed and how it was tested**, and closes the
   issue it fixes, for example `Closes #12`.
-- **When behaviour changes, update the README in the same pull request.**
+- **When behaviour changes, update the README and `docs/` in the same pull
+  request.** The README is the way in: what the package is for, a quick start,
+  every setting, and security. `docs/guide.md` holds the detail. PyPI shows the
+  README too, so its links and images are full addresses.
 
 ## Workflows
 
