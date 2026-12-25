@@ -10,10 +10,11 @@ loads, and Paperless's own login decides who may open it.
 With a `cache` that `beancount-paperless sync` has filled, each citation also
 becomes a Document entry Fava serves itself, under the account the document
 belongs to, and the citing entry or posting gains `document-paperless-42:
-"42.pdf"`, which Fava shows as a link and resolves by that name. The key
-carries the ID because Fava looks a key up on the entry before its postings,
-so two citations sharing one key would open the same file. Load Fava's
-`link_documents` after this plugin to link the two both ways.
+"42.pdf"`, which Fava shows as a link and resolves by that name. A Document must
+have an account, so a citation on an event, which has none, gains its link
+alone. The key carries the ID because Fava looks a key up on the entry before
+its postings, so two citations sharing one key would open the same file. Load
+Fava's `link_documents` after this plugin to link the two both ways.
 
 A registered document, `custom "paperless-uncited" 43 Account "why"`, is shown
 under its account, tagged #uncited. Its entry gains no `document-*` key, so

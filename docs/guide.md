@@ -109,12 +109,17 @@ cannot be reached.
 ### Which account a document is shown under
 
 - **Cited on a posting:** that posting's account.
-- **Cited on a balance assertion:** its account.
+- **Cited on a balance assertion, a note or any other entry with one account:**
+  that account.
 - **Cited on a transaction:** the first of these that applies:
   1. the account a balance assertion elsewhere cites the same document for, since
      it is that account's statement;
   2. the first income or expense the entry records;
   3. its first posting.
+- **Cited on an entry with no account,** such as an event or a commodity: none.
+  A Beancount document must have an account, so this citation gets its
+  `paperless-url` and no document. To see the document in Fava, cite it on a
+  `note` instead.
 
 Cite on the posting to choose. A document is dated as Paperless dates it, but
 never before its account opens.

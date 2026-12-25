@@ -392,6 +392,29 @@ def test_no_index_judges_nothing(write_ledger):
     )
 
 
+def test_a_document_is_made_only_where_its_entry_has_an_account(write_ledger, tmp_path):
+    make_cache(
+        tmp_path / "cache",
+        {doc: (f"{doc}.pdf", b"%PDF-", "2026-03-14") for doc in (42, 43, 44)},
+    )
+    body = """
+2026-03-14 event "place" "here"
+  paperless: 42
+2026-03-14 commodity USD
+  paperless: 43
+2026-03-14 note Liabilities:Card "here"
+  paperless: 44
+"""
+    path = write_ledger(body, {"cache": "cache", "url": URL})
+    entries, errors, _ = load(path)
+    assert errors == []
+    links = {e.meta["paperless-url"] for e in entries if "paperless" in (e.meta or {})}
+    assert links == {f"{URL}/documents/{doc}" for doc in (42, 43, 44)}
+    documents = [e for e in entries if isinstance(e, data.Document)]
+    assert [Path(d.filename).name for d in documents] == ["44.pdf"]
+    assert documents[0].account == "Liabilities:Card"
+
+
 def test_a_citation_not_synced_yet_still_links_to_paperless(write_ledger, tmp_path):
     make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-02-13")})
     body = """
