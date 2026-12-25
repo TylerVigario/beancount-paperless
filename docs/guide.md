@@ -33,8 +33,9 @@ one instead, with why, so every document is either cited or explained:
 2026-03-13 custom "paperless-uncited" 43 Liabilities:Card "statement; no assertion this cycle"
 ```
 
-The account is optional, but must be one the ledger opens. A document both cited
-and registered is an error.
+The account is optional, but must be one the ledger opens or, with Beancount's
+`auto_accounts`, one another entry uses. A document both cited and registered is
+an error.
 
 In copy mode a registered document is shown under its account, tagged
 `#uncited`, and left unlinked, so Fava's journal shows it there.
