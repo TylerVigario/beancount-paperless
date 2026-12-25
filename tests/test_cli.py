@@ -955,6 +955,19 @@ def test_lock_writes_the_file_a_link_names(setup, paperless, tmp_path, there):
     assert main(["check", str(ledger)]) == 0
 
 
+def test_lock_names_what_failed_when_it_cannot_write_its_file(
+    setup, paperless, tmp_path, monkeypatch, capsys
+):
+    ledger = setup(lock="paperless.lock")
+    paperless.forbidden.add(43)
+    monkeypatch.setattr(cache_, "write", refused)
+    assert main(["lock", str(ledger)]) == 2
+    out, err = capsys.readouterr()
+    assert "FAIL Paperless 43:" in err
+    assert f"cannot write {tmp_path / 'paperless.lock'}: Permission denied" in err
+    assert "newly recorded" not in out
+
+
 def test_lock_makes_no_folder_at_the_end_of_a_link(setup, tmp_path, capsys):
     # A drive that is not mounted, say: its lock is there, not gone.
     link = tmp_path / "paperless.lock"

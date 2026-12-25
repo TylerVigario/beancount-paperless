@@ -486,21 +486,20 @@ def lock(entries: list, cfg: Config, paperless: Paperless, accept: list[int]) ->
             failed.append(f"Paperless {doc}: unexpected answer ({type(exc).__name__})")
         if doc in have:  # keep the row it had, rather than none
             rows[doc] = have[doc]
+    for line in failed:  # first, since the file may not be written
+        print("FAIL", line, file=sys.stderr)
     dropped = len(set(have) - cited)
-    cfg.lock.parent.mkdir(parents=True, exist_ok=True)
+    text = LOCK_HEADER + "".join(
+        lock_row(doc, *row) for doc, row in sorted(rows.items())
+    )
     # Where the lock is a link, the file it names: replacing the link itself
     # would leave that file, the one kept, as it was.
     target = Path(os.path.realpath(cfg.lock))
-    cache_.write(
-        target.parent,
-        target.name,
-        (
-            LOCK_HEADER
-            + "".join(lock_row(doc, *row) for doc, row in sorted(rows.items()))
-        ).encode("utf-8"),
-    )
-    for line in failed:
-        print("FAIL", line, file=sys.stderr)
+    try:
+        cfg.lock.parent.mkdir(parents=True, exist_ok=True)
+        cache_.write(target.parent, target.name, text.encode("utf-8"))
+    except OSError as exc:
+        raise Failure(f"cannot write {cfg.lock}: {exc.strerror}") from None
     print(
         f"lock: {counted(entries)}; {added} newly recorded, "
         f"{dropped} no longer cited or registered, {len(failed)} failed"
