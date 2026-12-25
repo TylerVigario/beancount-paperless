@@ -10,21 +10,29 @@ never holds a path.
 
 The folder is the cache's alone. `sync` refuses one that already holds files
 but no index of a cache, and replaces and removes only files its own index
-named, so pointing `cache` at the wrong folder cannot cost a file.
+named and temporary ones of its own, so pointing `cache` at the wrong folder
+cannot cost a file.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import stat
 import tempfile
+import time
 from pathlib import Path
 
 INDEX = "index.json"
 # Each matched whole, by fullmatch: `$` also matches before a final newline.
 FILE = re.compile(r"[1-9][0-9]*\.[A-Za-z0-9]{1,10}")
 EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,10}")
+# What a file is called until it is whole, by `write` here and by the command's
+# links: a name of the cache's own, hidden, and something random.
+TEMPORARY = re.compile(rf"\.(?:{re.escape(INDEX)}|{FILE.pattern})\.[a-z0-9_]+\.tmp")
+ABANDONED = 60 * 60  # seconds, far past any one file's writing
 
 
 def _valid(doc: object, document: object) -> bool:
@@ -94,6 +102,32 @@ def write(folder: Path, name: str, body: bytes) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def tidy(cache: Path) -> None:
+    """Remove the temporary files that killed runs left. One still fresh may be
+    another run's, about to take its place."""
+    for file in list(cache.iterdir()):
+        if TEMPORARY.fullmatch(file.name):
+            with contextlib.suppress(OSError):  # gone already, or for the next run
+                status = file.lstat()
+                if (
+                    not stat.S_ISDIR(status.st_mode)
+                    and time.time() - status.st_mtime > ABANDONED
+                ):
+                    file.unlink()
+
+
+def newer(cache: Path, documents: dict[str, dict], ledger: Path) -> bool:
+    """Whether the index or a document's file was put in the cache since the
+    ledger was last written. A run touches the ledger last, so one was killed
+    before it could."""
+    then = ledger.stat().st_mtime_ns
+    for name in (INDEX, *(document["file"] for document in documents.values())):
+        with contextlib.suppress(OSError):  # a file that is not there is not newer
+            if (cache / name).lstat().st_mtime_ns > then:
+                return True
+    return False
 
 
 def path(cache: Path, document: dict) -> Path:
