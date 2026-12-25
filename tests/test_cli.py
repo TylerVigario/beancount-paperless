@@ -293,15 +293,45 @@ def test_sync_touches_the_ledger_for_a_run_killed_before_it_could(
     assert ledger.stat().st_mtime >= touched
 
 
+def refused(*args, **kwargs):
+    raise PermissionError(13, "Permission denied")
+
+
+def test_sync_names_what_failed_when_it_cannot_touch_the_ledger(
+    setup, paperless, tmp_path, monkeypatch, capsys
+):
+    ledger = setup()
+    paperless.forbidden.add(43)
+    monkeypatch.setattr(os, "utime", refused)
+    assert main(["sync", str(ledger)]) == 2
+    out, err = capsys.readouterr()
+    assert "FAIL Paperless 43:" in err
+    assert "1 fetched" in out and "1 failed" in out
+    assert f"cannot touch {ledger}: Permission denied" in err
+    assert set(index(tmp_path)) == {"42"}
+
+
+def test_sync_names_what_failed_when_it_cannot_remove_a_file(
+    setup, paperless, write_ledger, monkeypatch, capsys
+):
+    # As Windows refuses to while the file is open.
+    assert main(["sync", str(setup())]) == 0
+    cited = BODY.replace('paperless-uncited" 43', 'paperless-uncited" 44')
+    ledger = write_ledger(cited, {"url": paperless.url, "cache": "cache"})
+    monkeypatch.setattr(Path, "unlink", refused)
+    capsys.readouterr()
+    assert main(["sync", str(ledger)]) == 2
+    err = capsys.readouterr().err
+    assert "FAIL Paperless 44: no such document" in err
+    assert "Permission denied" in err
+
+
 def test_a_ledger_that_cannot_be_touched_for_a_killed_run_is_no_failure(
     setup, monkeypatch
 ):
     ledger = setup()
     assert main(["sync", str(ledger)]) == 0
     os.utime(ledger, (0, 0))
-
-    def refused(*args, **kwargs):
-        raise PermissionError(1, "Operation not permitted")
 
     monkeypatch.setattr(os, "utime", refused)
     assert main(["sync", str(ledger)]) == 0
