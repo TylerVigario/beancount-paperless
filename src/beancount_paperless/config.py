@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,21 +72,23 @@ def _path(value: object, key: str, base: Path | None) -> Path:
 def _url(value: object) -> str:
     """Paperless's address, which may include the subpath it is served under."""
     message = (
-        "'url' must be an http:// or https:// address, as 'https://host/paperless'"
+        "'url' must be an http:// or https:// address, as "
+        "'https://host/paperless', with no space, '?' or '#'"
     )
-    if not isinstance(value, str):
+    # On the text as given: urlsplit drops some of these, and an empty query or
+    # fragment, but a link made from the text would still hold them.
+    if not isinstance(value, str) or re.search(r"[\s\x00-\x1f\x7f?#]", value):
         raise ConfigError(message)
     try:
         parts = urlsplit(value)
         parts.port  # noqa: B018 -- raises ValueError on a malformed port
     except ValueError:
         raise ConfigError(message) from None
-    if (
-        parts.scheme not in ("http", "https")
-        or not parts.hostname
-        or parts.query
-        or parts.fragment
-    ):
+    if "@" in parts.netloc:
+        raise ConfigError(
+            "'url' must not hold a user name or password: every link would show it"
+        )
+    if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ConfigError(message)
     return value.rstrip("/")
 
