@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import sys
+import time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import pytest
 from beancount.utils import encryption
 from conftest import serve
 
+from beancount_paperless import cache as cache_
 from beancount_paperless import cli
 from beancount_paperless.cli import main
 from beancount_paperless.client import Paperless
@@ -27,6 +29,8 @@ BODY = """
 
 2026-03-13 custom "paperless-uncited" 43 Liabilities:Card "statement"
 """
+
+LATER = 2_000_000_000  # a time after any file a test writes
 
 
 @pytest.fixture
@@ -73,12 +77,14 @@ def test_sync_copies_what_is_cited(setup, paperless, tmp_path, capsys):
     assert "2 fetched" in capsys.readouterr().out
     assert not [p for p in (tmp_path / "cache").iterdir() if p.name.endswith(".tmp")]
 
-    os.utime(ledger, (0, 0))
+    os.utime(ledger, (LATER, LATER))
     paperless.requests.clear()
     assert main(["sync", str(ledger)]) == 0
     assert not [r for r in paperless.requests if "/download/" in r]
     assert "2 unchanged" in capsys.readouterr().out
-    assert ledger.stat().st_mtime == 0  # nothing changed, so the ledger is not touched
+    assert (
+        ledger.stat().st_mtime == LATER
+    )  # nothing changed, so the ledger is not touched
 
 
 def test_each_command_counts_cited_and_registered_apart(setup, tmp_path, capsys):
@@ -217,24 +223,128 @@ def test_sync_never_writes_through_a_leftover_link(setup, tmp_path):
     assert not (tmp_path / "cache" / "index.json").is_symlink()
 
 
-def test_an_interrupted_sync_leaves_a_cache_the_next_one_takes_up(
-    setup, tmp_path, monkeypatch
-):
-    ledger = setup()
+def stop_at(monkeypatch, stopped):
+    """Stop sync, as Ctrl-C does, when it comes to a document."""
     fetch = cli.fetch
 
     def interrupted(paperless, cfg, doc, *args):
-        if doc == 43:
+        if doc == stopped:
             raise KeyboardInterrupt
         return fetch(paperless, cfg, doc, *args)
 
     monkeypatch.setattr(cli, "fetch", interrupted)
-    with pytest.raises(KeyboardInterrupt):
-        main(["sync", str(ledger)])
+
+
+def test_an_interrupted_sync_leaves_a_cache_the_next_one_takes_up(
+    setup, tmp_path, monkeypatch
+):
+    ledger = setup()
+    with monkeypatch.context() as m:
+        stop_at(m, 43)
+        with pytest.raises(KeyboardInterrupt):
+            main(["sync", str(ledger)])
     assert set(index(tmp_path)) == {"42"}  # what it had, so the folder is still a cache
-    monkeypatch.setattr(cli, "fetch", fetch)
     assert main(["sync", str(ledger)]) == 0
     assert set(index(tmp_path)) == {"42", "43"}
+
+
+def test_an_interrupted_sync_removes_the_file_it_replaced(
+    setup, paperless, tmp_path, monkeypatch
+):
+    ledger = setup()
+    assert main(["sync", str(ledger)]) == 0
+    paperless.documents[42]["versions"][0].update(
+        original=b"\xff\xd8photo", filename="photo.jpg"
+    )
+    with monkeypatch.context() as m:
+        stop_at(m, 43)
+        with pytest.raises(KeyboardInterrupt):
+            main(["sync", str(ledger)])
+    names = {p.name for p in (tmp_path / "cache").iterdir()}
+    assert names == {"index.json", "42.jpg", "43.pdf"}
+    assert {d["file"] for d in index(tmp_path).values()} == {"42.jpg", "43.pdf"}
+
+
+def test_an_interrupted_sync_touches_the_ledger_for_a_file_it_restored(
+    setup, tmp_path, monkeypatch
+):
+    ledger = setup()
+    assert main(["sync", str(ledger)]) == 0
+    (tmp_path / "cache" / "42.pdf").unlink()
+    os.utime(ledger, (0, 0))
+    stop_at(monkeypatch, 43)
+    with pytest.raises(KeyboardInterrupt):
+        main(["sync", str(ledger)])
+    assert (tmp_path / "cache" / "42.pdf").exists()
+    assert ledger.stat().st_mtime > 0
+
+
+@pytest.mark.parametrize("name", ["42.pdf", "index.json"])
+def test_sync_touches_the_ledger_for_a_run_killed_before_it_could(
+    setup, tmp_path, name
+):
+    ledger = setup()
+    assert main(["sync", str(ledger)]) == 0
+    touched = ledger.stat().st_mtime
+    # Killed once the last file was written: all is in place, and newer.
+    os.utime(tmp_path / "cache" / name, (LATER, LATER))
+    os.utime(ledger, (touched - 60, touched - 60))
+    assert main(["sync", str(ledger)]) == 0
+    assert ledger.stat().st_mtime >= touched
+
+
+def test_a_ledger_that_cannot_be_touched_for_a_killed_run_is_no_failure(
+    setup, monkeypatch
+):
+    ledger = setup()
+    assert main(["sync", str(ledger)]) == 0
+    os.utime(ledger, (0, 0))
+
+    def refused(*args, **kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "utime", refused)
+    assert main(["sync", str(ledger)]) == 0
+
+
+def test_sync_clears_the_half_written_files_of_a_killed_run(
+    setup, tmp_path, monkeypatch
+):
+    ledger = setup()
+    assert main(["sync", str(ledger)]) == 0
+    cache = tmp_path / "cache"
+    ours = {p.name for p in cache.iterdir()}
+
+    def killed(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:  # a kill: nothing after it clears up
+        m.setattr(os, "replace", killed)
+        m.setattr(Path, "unlink", lambda *args, **kwargs: None)
+        for write in (
+            lambda: cache_.write(cache, "42.pdf", b"%PDF-half"),
+            lambda: cache_.write(cache, "index.json", b"{"),
+            lambda: cli._link(cache, "42.pdf", tmp_path / "originals" / "42.pdf"),
+        ):
+            with pytest.raises(KeyboardInterrupt):
+                write()
+    left = {p.name for p in cache.iterdir()} - ours
+    assert len(left) == 3
+
+    theirs = {".42.pdf.tmp", ".notes.abcdefgh.tmp", ".42.pdf.abcdefgh.tmp.bak"}
+    for name in theirs:
+        (cache / name).write_text("someone else's")
+    (cache / ".43.pdf.abcdefgh.tmp").mkdir()
+    theirs.add(".43.pdf.abcdefgh.tmp")
+
+    # Another run may be writing them now.
+    assert main(["sync", str(ledger)]) == 0
+    assert {p.name for p in cache.iterdir()} == ours | theirs | left
+
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 2 * 60 * 60)
+    assert main(["sync", str(ledger)]) == 0
+    assert {p.name for p in cache.iterdir()} == ours | theirs
 
 
 def test_sync_refuses_a_download_that_does_not_match(
@@ -352,11 +462,11 @@ def test_a_link_windows_reads_back_prefixed_is_unchanged(
     monkeypatch.setattr(
         os, "readlink", lambda path: "\\\\?\\" + readlink(path).removeprefix("\\\\?\\")
     )
-    os.utime(ledger, (0, 0))
+    os.utime(ledger, (LATER, LATER))
     capsys.readouterr()
     assert main(["sync", str(ledger)]) == 0
     assert "2 unchanged" in capsys.readouterr().out
-    assert ledger.stat().st_mtime == 0
+    assert ledger.stat().st_mtime == LATER
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="UNC paths are Windows'")
@@ -375,10 +485,10 @@ def test_a_link_to_originals_on_a_network_share_is_unchanged(
     ledger = setup(originals=originals.as_posix())
     assert main(["sync", str(ledger)]) == 0
     assert "2 linked" in capsys.readouterr().out
-    os.utime(ledger, (0, 0))
+    os.utime(ledger, (LATER, LATER))
     assert main(["sync", str(ledger)]) == 0
     assert "2 unchanged" in capsys.readouterr().out
-    assert ledger.stat().st_mtime == 0
+    assert ledger.stat().st_mtime == LATER
 
 
 def test_sync_replaces_a_file_whose_extension_changed(setup, paperless, tmp_path):

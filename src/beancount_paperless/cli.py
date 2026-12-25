@@ -314,6 +314,21 @@ def fetch(
     }
 
 
+def _settle(cache: Path, old: dict, documents: dict, tally: dict) -> bool:
+    """Remove each file the old index named and the new one does not, and save
+    the new one; whether the cache changed at all in this run. The files go
+    first: a run killed in between leaves a row to mend, not a file no index
+    names."""
+    keep = {d["file"] for d in documents.values()}
+    for name in {d["file"] for d in old.values()} - keep:
+        path = cache / name
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+            tally["removed"] += 1
+    saved = cache_.save(cache, documents)
+    return saved or any(tally[did] for did in ("fetched", "linked", "removed"))
+
+
 def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) -> int:
     if cfg.cache is None:
         raise Failure("the plugin line needs a 'cache' for sync to fill")
@@ -330,8 +345,9 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
     if old is None:  # a new cache: its index first, so the folder is known as one
         old = {}
         cache_.save(cfg.cache, old)
+    cache_.tidy(cfg.cache)
     documents, failed = {}, []
-    tally = {"fetched": 0, "linked": 0, "unchanged": 0}
+    tally = {"fetched": 0, "linked": 0, "unchanged": 0, "removed": 0}
     try:
         for doc in sorted(cited_ids(entries)):
             try:
@@ -351,32 +367,23 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
     except BaseException:
         # Stopped part way: index all the folder holds, old and new, so the
         # next sync finds its own cache and removes nothing it should keep.
-        if cache_.save(cfg.cache, {**old, **documents}):
-            with contextlib.suppress(OSError):
+        with contextlib.suppress(OSError):
+            if _settle(cfg.cache, old, {**old, **documents}, tally):
                 os.utime(ledger_file)
         raise
 
-    keep = {d["file"] for d in documents.values()}
-    removed = 0
-    for name in {d["file"] for d in old.values()} - keep:
-        path = cfg.cache / name
-        if path.is_symlink() or path.is_file():
-            path.unlink()
-            removed += 1
-    if (
-        cache_.save(cfg.cache, documents)
-        or removed
-        or tally["fetched"]
-        or tally["linked"]
-    ):
+    if _settle(cfg.cache, old, documents, tally):
         os.utime(ledger_file)
+    elif cache_.newer(cfg.cache, documents, ledger_file):
+        with contextlib.suppress(OSError):  # an earlier run's to do, not a failure
+            os.utime(ledger_file)
 
     for line in failed:
         print("FAIL", line, file=sys.stderr)
     print(
         f"sync: {counted(entries)}; {tally['fetched']} fetched, "
         f"{tally['linked']} linked, {tally['unchanged']} unchanged, "
-        f"{removed} removed, {len(failed)} failed"
+        f"{tally['removed']} removed, {len(failed)} failed"
     )
     return 1 if failed else 0
 

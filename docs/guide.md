@@ -85,6 +85,10 @@ When the cache changes, `sync` touches the ledger file, so Beancount's own cache
 and a running Fava both load again. Fava never reloads an encrypted ledger, so
 restart it instead.
 
+You can stop `sync` at any point. The next one finishes the work, and touches the
+ledger if the stopped one didn't get to. A file it was part way through writing
+stays hidden in the cache until a run at least an hour later clears it.
+
 ### What Fava shows
 
 The plugin makes each citation a Document entry that Fava serves itself, under
