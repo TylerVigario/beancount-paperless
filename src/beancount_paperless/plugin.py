@@ -204,6 +204,12 @@ def _paperless(entries: list, options_map: dict, config: str | None):
             )
         )
 
+    # What each entry and posting gains, keyed by entry index and posting id.
+    added: dict[tuple[int, int | None], dict] = collections.defaultdict(dict)
+
+    def place(c: Citation) -> tuple[int, int | None]:
+        return c.index, None if c.posting is None else id(c.posting)
+
     good: list[Citation] = []
     cited: set[int] = set()
     for c in citations(entries):
@@ -218,6 +224,8 @@ def _paperless(entries: list, options_map: dict, config: str | None):
             )
             continue
         cited.add(c.doc)
+        if cfg.url:  # in the cache or not, since the link needs nothing from it
+            added[place(c)][f"{c.key}-url"] = f"{cfg.url}/documents/{c.doc}"
         if known(c.doc, c.meta, c.entry):
             good.append(c)
 
@@ -226,18 +234,13 @@ def _paperless(entries: list, options_map: dict, config: str | None):
         if c.posting is None and isinstance(c.entry, data.Balance):
             statement_accounts.setdefault(c.doc, set()).add(c.entry.account)
 
-    # What each entry and posting gains, keyed by entry index and posting id.
-    added: dict[tuple[int, int | None], dict] = collections.defaultdict(dict)
     documents: dict[tuple[int, str], data.Document] = {}
     for c in good:
-        where = (c.index, None if c.posting is None else id(c.posting))
-        if cfg.url:
-            added[where][f"{c.key}-url"] = f"{cfg.url}/documents/{c.doc}"
         account = account_for(c, statement_accounts.get(c.doc, set()), roots)
         file = file_of(c.doc, c.meta, c.entry) if account else None
         if file is None:
             continue
-        added[where][f"document-paperless-{c.doc}"] = file.name
+        added[place(c)][f"document-paperless-{c.doc}"] = file.name
         if (c.doc, account) not in documents:
             # The entry's own line, so Fava's edit-in-context shows all of it.
             documents[c.doc, account] = document(
@@ -276,10 +279,10 @@ def _paperless(entries: list, options_map: dict, config: str | None):
                 )
             )
             continue
-        if not known(r.doc, meta, r.entry):
-            continue
         if cfg.url:
             added[r.index, None]["paperless-url"] = f"{cfg.url}/documents/{r.doc}"
+        if not known(r.doc, meta, r.entry):
+            continue
         file = file_of(r.doc, meta, r.entry)
         if file is None or not r.account:
             continue

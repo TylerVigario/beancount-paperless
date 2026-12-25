@@ -392,6 +392,30 @@ def test_no_index_judges_nothing(write_ledger):
     )
 
 
+def test_a_citation_not_synced_yet_still_links_to_paperless(write_ledger, tmp_path):
+    make_cache(tmp_path / "cache", {42: ("42.pdf", b"%PDF-", "2026-02-13")})
+    body = """
+2026-03-07 * "Hardware store" "Cable"
+  paperless: 97
+  Expenses:Materials        64.98 USD
+    paperless: 98
+  Liabilities:Card
+
+2026-03-13 custom "paperless-uncited" 99 Liabilities:Card "statement"
+"""
+    path = write_ledger(body, {"cache": "cache", "url": URL})
+    entries, errors, _ = load(path)
+    txn = by_narration(entries, "Cable")
+    register = next(e for e in entries if isinstance(e, data.Custom))
+    assert txn.meta["paperless-url"] == f"{URL}/documents/97"
+    assert txn.postings[0].meta["paperless-url"] == f"{URL}/documents/98"
+    assert register.meta["paperless-url"] == f"{URL}/documents/99"
+    # Nothing to open here yet, and each is still an error sync mends.
+    assert not [e for e in entries if isinstance(e, data.Document)]
+    assert not [k for k in txn.meta if k.startswith("document-")]
+    assert len([m for m in messages(errors) if "is not in the cache" in m]) == 3
+
+
 def test_the_register(write_ledger, tmp_path):
     make_cache(
         tmp_path / "cache",

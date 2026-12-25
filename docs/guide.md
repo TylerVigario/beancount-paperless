@@ -102,8 +102,9 @@ ways and tags the document `#linked`, which Fava's journal hides by default.
 
 With the cache in place, a citation it cannot serve is an error that `sync`
 mends: an ID the cache does not hold, because it is wrong or was cited since the
-last `sync`, or a file gone from the cache. A cache with no index judges nothing,
-so the ledger loads clean where Paperless cannot be reached.
+last `sync`, or a file gone from the cache. It still gets its `paperless-url`. A
+cache with no index judges nothing, so the ledger loads clean where Paperless
+cannot be reached.
 
 ### Which account a document is shown under
 
