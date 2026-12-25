@@ -26,8 +26,8 @@ anything else.
          Paperless recorded, and fetches a file only where a lock was made
          with another algorithm.
 
-Every one exits 1 if any document failed, naming each, and 2 if it could not
-run at all.
+Every one names each document that failed. It exits 1 if any did, and 2 if it
+could not run, or could not finish.
 """
 
 from __future__ import annotations
@@ -372,19 +372,26 @@ def sync(entries: list, cfg: Config, paperless: Paperless, ledger_file: Path) ->
                 os.utime(ledger_file)
         raise
 
-    if _settle(cfg.cache, old, documents, tally):
-        os.utime(ledger_file)
-    elif cache_.newer(cfg.cache, documents, ledger_file):
-        with contextlib.suppress(OSError):  # an earlier run's to do, not a failure
-            os.utime(ledger_file)
-
-    for line in failed:
+    for line in failed:  # first, since what is left to do can fail too
         print("FAIL", line, file=sys.stderr)
+    changed = _settle(cfg.cache, old, documents, tally)
     print(
         f"sync: {counted(entries)}; {tally['fetched']} fetched, "
         f"{tally['linked']} linked, {tally['unchanged']} unchanged, "
         f"{tally['removed']} removed, {len(failed)} failed"
     )
+    if changed:
+        try:
+            os.utime(ledger_file)
+        except OSError as exc:
+            raise Failure(
+                f"the cache has changed, but sync cannot touch {ledger_file}: "
+                f"{exc.strerror}; until that file changes, Beancount and Fava may "
+                f"go on showing what they had loaded"
+            ) from None
+    elif cache_.newer(cfg.cache, documents, ledger_file):
+        with contextlib.suppress(OSError):  # an earlier run's to do, not a failure
+            os.utime(ledger_file)
     return 1 if failed else 0
 
 

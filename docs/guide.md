@@ -192,4 +192,4 @@ found and what failed.
 |---|---|
 | 0 | Every document passed. |
 | 1 | A document failed. Each one is named. |
-| 2 | The command could not run. |
+| 2 | The command could not run, or could not finish. It says why. |
