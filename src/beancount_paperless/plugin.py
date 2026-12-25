@@ -24,10 +24,10 @@ than hiding it as #linked.
 A citation that is wrong is an error on its entry, never a crash: one that is
 not a bare whole number, a key that looks meant as one and is not, a document
 cited and also registered as uncited, and a registration under an account the
-ledger never opens. So is a cache gone stale -- an ID it does not hold, or a
-file it names that is gone -- which `sync` mends. A cache with no index judges
-nothing, so a ledger checked where Paperless cannot be reached still loads
-clean.
+ledger neither opens nor uses. So is a cache gone stale -- an ID it does not
+hold, or a file it names that is gone -- which `sync` mends. A cache with no
+index judges nothing, so a ledger checked where Paperless cannot be reached
+still loads clean.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from beancount.core import data
+from beancount.core import data, getters
 
 from beancount_paperless import cache as cache_
 from beancount_paperless.citations import (
@@ -132,6 +132,10 @@ def _paperless(entries: list, options_map: dict, config: str | None):
     index = cache_.load(cfg.cache) if cfg.cache else None
     errors: list = []
     opens = {e.account: e.date for e in entries if isinstance(e, data.Open)}
+    # An account used and not opened is Beancount's to report, once every plugin
+    # has run: `auto_accounts`, loaded after this one, opens it. A registration
+    # is no use of one, so an account only that names is most likely mistyped.
+    accounts = getters.get_accounts(entries)
     roots = (
         options_map.get("name_income", "Income"),
         options_map.get("name_expenses", "Expenses"),
@@ -270,12 +274,12 @@ def _paperless(entries: list, options_map: dict, config: str | None):
                 )
             )
             continue
-        if r.account and r.account not in opens:
+        if r.account and r.account not in accounts:
             errors.append(
                 PaperlessError(
                     _source(meta),
                     f"Paperless {r.doc} is registered under "
-                    f"{r.account}, which the ledger never opens",
+                    f"{r.account}, which the ledger neither opens nor uses",
                     r.entry,
                 )
             )

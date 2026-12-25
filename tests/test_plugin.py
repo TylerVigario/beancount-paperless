@@ -392,6 +392,41 @@ def test_no_index_judges_nothing(write_ledger):
     )
 
 
+AUTO_ACCOUNTS = "beancount.plugins.auto_accounts"
+
+
+@pytest.mark.parametrize("cached", [False, True], ids=["link mode", "copy mode"])
+@pytest.mark.parametrize("order", ["before", "after"])
+def test_a_registration_under_an_account_opened_automatically(
+    write_ledger, tmp_path, order, cached
+):
+    # Dated before the account is first used.
+    make_cache(tmp_path / "cache", {43: ("43.pdf", b"%PDF-", "2026-03-01")})
+    body = """
+2026-03-07 * "Phone company" "March"
+  Expenses:Phone  40.00 USD
+  Liabilities:New
+
+2026-03-13 custom "paperless-uncited" 43 Liabilities:New "statement"
+"""
+    config = {"url": URL, **({"cache": "cache"} if cached else {})}
+    after = [AUTO_ACCOUNTS] if order == "after" else []
+    path = write_ledger(body, config, *after)
+    if order == "before":
+        path.write_text(f'plugin "{AUTO_ACCOUNTS}"\n' + path.read_text())
+    entries, errors, _ = load(path)
+    assert messages(errors) == []
+    documents = [e for e in entries if isinstance(e, data.Document)]
+    assert [d.account for d in documents] == ["Liabilities:New"] * cached
+
+
+@pytest.mark.parametrize("after", [[], [AUTO_ACCOUNTS]], ids=["alone", "auto_accounts"])
+def test_a_registration_under_an_account_nothing_uses_is_an_error(write_ledger, after):
+    body = '2026-03-13 custom "paperless-uncited" 43 Liabilities:Crad "typo"\n'
+    _, errors, _ = load(write_ledger(body, {"url": URL}, *after))
+    assert any("neither opens nor uses" in m for m in messages(errors))
+
+
 def test_a_document_is_made_only_where_its_entry_has_an_account(write_ledger, tmp_path):
     make_cache(
         tmp_path / "cache",
@@ -468,7 +503,7 @@ def test_the_register(write_ledger, tmp_path):
         ),
         'custom "paperless-uncited" "x" is not a Paperless document ID, which is a '
         "bare whole number": line_of(path, '"typo"'),
-        "Paperless 46 is registered under Liabilities:Crad, which the ledger never opens": line_of(
+        "Paperless 46 is registered under Liabilities:Crad, which the ledger neither opens nor uses": line_of(
             path, "typo in the account"
         ),
     }
