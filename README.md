@@ -123,7 +123,7 @@ in full.
 | `beancount-paperless check <ledger>` | Proves Paperless still has each one and its file and, with a lock, that its version and checksum are the ones recorded. |
 
 Each needs the token, and exits 0 if all is well, 1 if any document failed, and
-2 if it could not run. The guide says
+2 if it could not run or could not finish. The guide says
 [what `lock` and `check` prove](https://github.com/TylerVigario/beancount-paperless/blob/main/docs/guide.md#proving-what-is-cited).
 
 ## Configuration
