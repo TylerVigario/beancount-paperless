@@ -488,9 +488,12 @@ def lock(entries: list, cfg: Config, paperless: Paperless, accept: list[int]) ->
             rows[doc] = have[doc]
     dropped = len(set(have) - cited)
     cfg.lock.parent.mkdir(parents=True, exist_ok=True)
+    # Where the lock is a link, the file it names: replacing the link itself
+    # would leave that file, the one kept, as it was.
+    target = Path(os.path.realpath(cfg.lock))
     cache_.write(
-        cfg.lock.parent,
-        cfg.lock.name,
+        target.parent,
+        target.name,
         (
             LOCK_HEADER
             + "".join(lock_row(doc, *row) for doc, row in sorted(rows.items()))
