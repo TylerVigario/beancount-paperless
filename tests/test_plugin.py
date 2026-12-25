@@ -14,6 +14,7 @@ from beancount.core import compare, data
 
 from beancount_paperless import cache as cache_
 from beancount_paperless.citations import citations, near_misses
+from beancount_paperless.config import ConfigError, parse
 
 URL = "https://paperless.example.com"
 
@@ -100,6 +101,31 @@ def test_no_configuration_is_an_error(write_ledger):
 def test_bad_configuration_is_an_error(write_ledger, config, expected):
     _, errors, _ = load(write_ledger(RECEIPT, config))
     assert any(expected in m for m in messages(errors)), messages(errors)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [f"{URL}#", f"{URL}?", f"{URL}/p?#", f" {URL}", f"{URL} ", f"{URL}/a b"]
+    + [f"{URL}\n/p", f"{URL}\t"],
+)
+def test_an_address_no_link_can_follow_is_refused(tmp_path, url):
+    with pytest.raises(ConfigError, match="'url' must be .* with no space"):
+        parse(repr({"url": url}), tmp_path)
+
+
+@pytest.mark.parametrize("login", ["me:hunter2@", "me@", "@"])
+def test_a_login_in_the_address_is_refused_and_not_repeated(tmp_path, login):
+    with pytest.raises(ConfigError, match="user name or password") as refused:
+        parse(repr({"url": URL.replace("://", "://" + login)}), tmp_path)
+    assert "hunter2" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [URL, f"{URL}/@me", "http://[::1]:8000/paperless", "https://b\u00fccher.example"],
+)
+def test_an_address_links_can_follow_is_kept(tmp_path, url):
+    assert parse(repr({"url": url + "/"}), tmp_path).url == url
 
 
 @pytest.mark.parametrize("path", [r"C:\\Users\\me\\cache", r"C:\\new\\cache"])
