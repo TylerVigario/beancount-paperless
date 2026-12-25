@@ -937,6 +937,34 @@ def test_a_lock_naming_an_id_twice_is_refused(setup, tmp_path, capsys):
     assert "paperless.lock:6: a second row for Paperless 42" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("there", [True, False], ids=["there", "not yet"])
+def test_lock_writes_the_file_a_link_names(setup, paperless, tmp_path, there):
+    (tmp_path / "locks").mkdir()
+    real = tmp_path / "locks" / "real.lock"
+    link = tmp_path / "paperless.lock"
+    ledger = setup(lock="paperless.lock")
+    if there:
+        assert main(["lock", str(ledger)]) == 0
+        link.rename(real)
+        paperless.add_version(42, 50, b"%PDF-rotated")
+    link.symlink_to(Path("locks") / "real.lock")
+    assert main(["lock", "--accept", "42", str(ledger)]) == 0
+    assert link.is_symlink()
+    assert real.read_text(encoding="utf-8") == link.read_text(encoding="utf-8")
+    assert len(lock_rows(tmp_path)) == 2
+    assert main(["check", str(ledger)]) == 0
+
+
+def test_lock_makes_no_folder_at_the_end_of_a_link(setup, tmp_path, capsys):
+    # A drive that is not mounted, say: its lock is there, not gone.
+    link = tmp_path / "paperless.lock"
+    link.symlink_to(tmp_path / "away" / "real.lock")
+    assert main(["lock", str(setup(lock="paperless.lock"))]) == 2
+    assert "No such file or directory" in capsys.readouterr().err
+    assert link.is_symlink()
+    assert not (tmp_path / "away").exists()
+
+
 def test_lock_refuses_to_accept_what_the_ledger_does_not_cite(
     setup, paperless, tmp_path, capsys
 ):
