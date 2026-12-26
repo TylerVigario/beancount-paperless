@@ -8,6 +8,20 @@ verbatim. The first release, below the last, reads "Initial release.": it has no
 changed from. The release that makes it writes it there.
 
 - - -
+## [v0.1.3](https://github.com/TylerVigario/beancount-paperless/compare/v0.1.2..v0.1.3) - 2026-12-26
+#### Bug Fixes
+- accept a registration under an account auto_accounts opens later (#60) - ([5aea392](https://github.com/TylerVigario/beancount-paperless/commit/5aea3922fcbb714abb2244117f70874f536c95e1)) - Tyler Vigario, Claude Opus 5.6
+- a citation not synced yet keeps its link to Paperless (#58) - ([58f3284](https://github.com/TylerVigario/beancount-paperless/commit/58f3284678c1801b28cfe7f097c6747cc47d5fd3)) - Tyler Vigario, Claude Opus 5.6
+- refuse a url that breaks every link, or that holds a login (#57) - ([6495ade](https://github.com/TylerVigario/beancount-paperless/commit/6495adeacbdb56805a4deafa85b23a698381d5e9)) - Tyler Vigario, Claude Opus 5.6
+- lock names what failed even when it cannot write its file (#56) - ([06b6597](https://github.com/TylerVigario/beancount-paperless/commit/06b6597802f703566b1b69fcacc819e4435b749f)) - Tyler Vigario, Claude Opus 5.6
+- lock writes the file a linked lock names, not over the link (#55) - ([5b0a65b](https://github.com/TylerVigario/beancount-paperless/commit/5b0a65b478723cb12a48ee4dd8a79c2534097c55)) - Tyler Vigario, Claude Opus 5.6
+- sync names what failed even when it cannot finish (#54) - ([c881f14](https://github.com/TylerVigario/beancount-paperless/commit/c881f14dbc86612cf808577a5734d6bd7472398b)) - Tyler Vigario, Claude Opus 5.6
+- a stopped sync leaves nothing behind that the next one cannot mend (#53) - ([bab6428](https://github.com/TylerVigario/beancount-paperless/commit/bab642897ca3de5e17cf9ed495c251e19c756980)) - Tyler Vigario, Claude Opus 5.6
+#### Documentation
+- say what a citation on an entry with no account gets (#59) - ([0a8529e](https://github.com/TylerVigario/beancount-paperless/commit/0a8529e849d61d4147a654208ed2e03788258444)) - Tyler Vigario, Claude Opus 5.6
+
+- - -
+
 ## [v0.1.2](https://github.com/TylerVigario/beancount-paperless/compare/v0.1.1..v0.1.2) - 2026-12-24
 #### Bug Fixes
 - check fails a document whose file Paperless has lost (#52) - ([b37cf06](https://github.com/TylerVigario/beancount-paperless/commit/b37cf067beaf2c2284dca2d78a6bbb5c5ce0e472)) - Tyler Vigario, Claude Opus 5.6
